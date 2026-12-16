@@ -159,7 +159,7 @@ Use the same project for both so a visit and its conversions join up. Without a 
 | `waka_starter_clicked` | Browser | A member clicks a starter card in web chat. Properties: `skill` (the playbook name). |
 | `waka_chat_message_sent` | Browser | A member sends a message in web chat. Properties: `first` (no earlier message of theirs in the conversation), `from_starter` (the message still begins with the clicked starter's command). |
 | `waka_first_reply_received` | Browser | A reply ends while the conversation holds exactly one message from the member. |
-| `waka_hint_shown`, `waka_hint_clicked`, `waka_hint_dismissed` | Browser | The hint above the web chat composer appears, is followed or is dismissed. Properties: `hint` (`schedule` or `chat_apps`). |
+| `waka_hint_shown`, `waka_hint_clicked`, `waka_hint_dismissed` | Browser | The hint above the web chat composer appears (once per page load for each hint), is followed or is dismissed. Properties: `hint` (`schedule` or `chat_apps`). |
 | `waka_connector_opened` | Browser | A member opens a catalog service's page in Integrations, once the catalog confirms the service. Properties: `connector` (the catalog service ID). |
 | `waka_signed_up` | Server | A web user is created. Sets the person property `email`. |
 | `waka_signed_in` | Server | A session is created, including OAuth. |

@@ -260,10 +260,10 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   React.useEffect(() => {
     if (!busy) submittingOptionRef.current = false;
   }, [busy]);
-  // The hint above the composer follows the member's scheduled tasks: with none, a settled reply offers to repeat
+  // The hint above the composer follows the member's own scheduled tasks, not the team's: with none, a settled reply offers to repeat
   // the work; with one, the chat apps hint gives the results somewhere to go. Unknown tasks show neither.
   const tasksKnown = dataSource === "live";
-  const hasTasks = workbench.reminders.length > 0;
+  const hasTasks = workbench.reminders.some((task) => task.mine);
   const lastVisible = visibleItems.at(-1);
   const openSignIn = lastVisible ? parseChatSignIn(lastVisible.text) : null;
   const replySettled = hasUserTurn && !busy && !waiting && lastVisible?.role === "assistant" && !activePromptId &&
@@ -703,9 +703,14 @@ const HINT_CLASSES = "mx-auto mb-2.5 flex max-w-full items-center gap-2.5 rounde
 const HINT_DISMISS_CLASSES = "flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
 const SCHEDULE_HINT_DISMISSED_KEY = "waka:schedule-hint-dismissed";
 
-/** Records once, when a hint appears, which one it was. */
+/** Hints already recorded since the page loaded: typing hides a hint and clearing the draft brings it back. */
+const shownHints = new Set<ChatHint>();
+
+/** Records once per page load that a hint appeared. */
 function HintShown({ hint }: { hint: ChatHint }) {
   React.useEffect(() => {
+    if (shownHints.has(hint)) return;
+    shownHints.add(hint);
     captureChatEvent({ event: "waka_hint_shown", hint });
   }, [hint]);
   return null;

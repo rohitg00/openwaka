@@ -660,7 +660,14 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await t.screenshot(other, "schedule-hint-draft", { caption: "Choosing the offer drafts the request in the composer for the member to edit and send." });
     await otherInput.fill("");
     await hint.getByText("Want me to do this regularly?").waitFor();
-    // With a scheduled task, the hint points to the chat app the member hasn't linked: WhatsApp, the only one set up here.
+    // A teammate's shared task is visible to this member but is not theirs, so the offer stays.
+    await t.api(admin, `/api/orgs/${team.id}/reminders`, {
+      method: "POST",
+      body: { title: "Team check", instruction: "Check for the team.", schedule: { kind: "once", at: "2030-01-01 09:00" }, platform: "web", visibility: "org" },
+    });
+    await other.reload();
+    await hint.getByText("Want me to do this regularly?").waitFor({ timeout: 30_000 });
+    // With a scheduled task of their own, the hint points to the chat app the member hasn't linked: WhatsApp, the only one set up here.
     await t.api(teammate, `/api/orgs/${team.id}/reminders`, {
       method: "POST",
       body: { title: "Later check", instruction: "Check later.", schedule: { kind: "once", at: "2030-01-01 09:00" }, platform: "web" },
