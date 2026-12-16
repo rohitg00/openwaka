@@ -21,7 +21,7 @@ Password reset, password change and the standalone email verification and reset 
 1. `RESEND_EMAIL_DOMAIN` if set (no lookup; use it with a sending-only key that cannot list domains).
 2. Otherwise the first verified domain, alphabetically, that Resend lists for the key with sending enabled. A found domain is cached for 5 minutes. A transient lookup failure reuses the last verified domain for the same key. A successful empty listing clears it. Both retry after 1 minute.
 
-Mail is sent from `Waka <noreply@{domain}>`. Setup steps: [deploy/self-host-on-vercel.md](deploy/self-host-on-vercel.md#set-up-email).
+Mail is sent from `Waka <noreply@{domain}>`. Every email has a plain-text part and an HTML part drawn by [`renderEmailHtml`](../apps/web/lib/email-layout.ts): the public site's paper colors, the Waka mark, a serif heading, an optional code, quote or button, and a footer that links to the deployment's home page. The mark (`public/email/waka-mark.png`) and the public site's fonts load from the deployment's public origin ([`appBaseURL`](../apps/web/lib/auth/origin.ts)); without one the email has no images or links to the site. Clients that block web fonts fall back to Georgia and Helvetica. Setup steps: [deploy/self-host-on-vercel.md](deploy/self-host-on-vercel.md#set-up-email).
 
 ### What changes when Resend is configured
 

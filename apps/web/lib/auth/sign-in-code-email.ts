@@ -1,4 +1,5 @@
-import { emailSenderFromEnv, escapeHtml, type EmailMessage, type EmailSender } from "../email";
+import { emailSenderFromEnv, type EmailMessage, type EmailSender } from "../email";
+import { renderEmailHtml } from "../email-layout";
 import { isPlaceholderEmail } from "./placeholder-email";
 import { emailLocale, requestLocale, type Locale } from "../locale";
 
@@ -77,11 +78,14 @@ export function signInCodeEmail(input: SignInCodeEmailInput): EmailMessage {
       : pt ? `Seu código de ${purpose} é ${input.code}. Ele expira em ${input.minutes} minutos.` : de ? `Ihr Waka-${purpose} lautet ${input.code}. Er läuft in ${input.minutes} Minuten ab.` : `Your Waka ${purpose} code is ${input.code}. It expires in ${input.minutes} minutes.`,
     ignore,
   ].join("\n");
-  const h = escapeHtml;
-  const html = [
-    `<p>${intro}</p>`,
-    `<p style="font-size:28px;font-weight:600;letter-spacing:6px">${h(input.code)}</p>`,
-    `<p>${ignore}</p>`,
-  ].join("\n");
+  const title = zh ? (changeEmail ? ["你的", { accent: "邮箱验证码" }] : ["你的", { accent: "登录验证码" }])
+    : pt ? ["Seu ", { accent: changeEmail ? "código de verificação" : "código de acesso" }]
+      : de ? ["Ihr ", { accent: changeEmail ? "Bestätigungscode" : "Anmeldecode" }]
+        : ["Your ", { accent: changeEmail ? "verification code" : "sign-in code" }];
+  const reason = zh ? "你收到这封邮件，是因为有人用这个邮箱请求了 Waka 验证码。"
+    : pt ? "Você recebeu este e-mail porque alguém solicitou um código da Waka para este endereço."
+      : de ? "Sie erhalten diese E-Mail, weil für diese Adresse ein Waka-Code angefordert wurde."
+        : "You received this because someone requested a Waka code for this address.";
+  const html = renderEmailHtml({ locale: input.locale, subject, preheader: intro, title, paragraphs: [intro], code: input.code, note: ignore, reason });
   return { to: input.email, subject, text, html };
 }

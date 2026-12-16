@@ -3,8 +3,9 @@ import type { Delivery } from "eve/sessions";
 
 import { authBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
-import { emailSenderFromEnv, escapeHtml } from "../../lib/email";
-import { isLocale } from "../../lib/locale";
+import { emailSenderFromEnv } from "../../lib/email";
+import { renderEmailHtml } from "../../lib/email-layout";
+import { isLocale, type Locale } from "../../lib/locale";
 import { SCHEDULED_HEADING } from "../../lib/web-chat";
 import { sessionIdentity, type SessionIdentity } from "./identity";
 import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
@@ -13,20 +14,28 @@ const COPY = {
   en: {
     subject: (title: string) => `Your scheduled task “${title}” has a new result`,
     link: "Open Web chat",
+    title: (title: string) => [{ accent: title }, " has a new result"],
+    reason: "You received this because you created this scheduled task.",
   },
   zh: {
     subject: (title: string) => `你的定时任务「${title}」有新结果`,
     link: "打开网页聊天",
+    title: (title: string) => [{ accent: `「${title}」` }, "有新结果"],
+    reason: "你收到这封邮件，是因为这个定时任务是你创建的。",
   },
   "pt-BR": {
     subject: (title: string) => `Sua tarefa agendada “${title}” tem um novo resultado`,
     link: "Abrir chat na web",
+    title: (title: string) => [{ accent: title }, " tem um novo resultado"],
+    reason: "Você recebeu este e-mail porque criou esta tarefa agendada.",
   },
   de: {
     subject: (title: string) => `Ihre geplante Aufgabe „${title}“ hat ein neues Ergebnis`,
     link: "Web-Chat öffnen",
+    title: (title: string) => [{ accent: title }, " hat ein neues Ergebnis"],
+    reason: "Sie erhalten diese E-Mail, weil Sie diese geplante Aufgabe erstellt haben.",
   },
-};
+} satisfies Record<Locale, unknown>;
 
 export async function verifyWebScheduledRun(identity: SessionIdentity, segmentId: string, threadId: string) {
   const segment = await db.query.message
@@ -78,7 +87,7 @@ export async function settleWebScheduledRun(
     return;
   }
 
-  let notice: { to: string; subject: string; link: string };
+  let notice: { to: string; subject: string; link: string; locale: Locale; title: string };
   try {
     const { segment, user } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId);
     if (segment.status !== "unknown") return;
@@ -88,7 +97,7 @@ export async function settleWebScheduledRun(
     const locale = isLocale(user.locale) ? user.locale : "en";
     const copy = COPY[locale];
     await append({ id: segmentId, threadId, heading: SCHEDULED_HEADING[locale](title), text });
-    notice = { to: user.email, subject: copy.subject(title), link: copy.link };
+    notice = { to: user.email, subject: copy.subject(title), link: copy.link, locale, title };
   } catch (error) {
     if (error instanceof Error && error.message === "web_member_unavailable") {
       await finishScheduledRun(segmentId, error.message);
@@ -111,7 +120,14 @@ export async function settleWebScheduledRun(
       to: notice.to,
       subject: notice.subject,
       text: `${notice.subject}\n\n${notice.link}: ${url}`,
-      html: `<p>${escapeHtml(notice.subject)}</p><p><a href="${escapeHtml(url)}">${escapeHtml(notice.link)}</a></p>`,
+      html: renderEmailHtml({
+        locale: notice.locale,
+        subject: notice.subject,
+        title: COPY[notice.locale].title(notice.title),
+        paragraphs: [],
+        action: { label: notice.link, url },
+        reason: COPY[notice.locale].reason,
+      }),
     });
   } catch {
     console.warn("Could not email web scheduled result", { segmentId });

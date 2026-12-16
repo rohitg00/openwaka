@@ -1,4 +1,5 @@
-import { emailSenderFromEnv, escapeHtml, type EmailMessage, type EmailSender } from "../email";
+import { emailSenderFromEnv, type EmailMessage, type EmailSender } from "../email";
+import { renderEmailHtml } from "../email-layout";
 import type { Locale } from "../locale";
 import { appBaseURL } from "./origin";
 
@@ -48,32 +49,49 @@ export function invitationEmail(input: InvitationEmailInput, baseURL: string): E
   const inviter = input.inviterName.trim() ? `${input.inviterName.trim()} (${input.inviterEmail})` : input.inviterEmail;
   const org = input.organizationName.trim() || "Waka";
   const admin = input.role === "admin";
-  const h = escapeHtml;
   const lines =
     input.locale === "zh"
       ? {
           subject: `${inviter} 邀请你加入 Waka 上的团队「${org}」`,
           invite: (who: string, team: string) => `${who} 邀请你以${admin ? "管理员" : "成员"}身份加入 Waka 上的团队「${team}」。`,
           signIn: (email: string) => `用 ${email} 登录 Waka 后打开下面的链接接受邀请：`,
+          title: (team: string) => ["加入", { accent: `「${team}」` }],
+          action: "接受邀请",
+          reason: "你收到这封邮件，是因为团队管理员邀请了这个邮箱。",
         }
       : input.locale === "pt-BR" ? {
           subject: `${inviter} convidou você para ${org} na Waka`,
           invite: (who: string, team: string) => `${who} convidou você para a equipe ${team} na Waka como ${admin ? "administrador" : "membro"}.`,
           signIn: (email: string) => `Entre na Waka com ${email} e abra este link para aceitar:`,
+          title: (team: string) => ["Entre na equipe ", { accent: team }],
+          action: "Aceitar convite",
+          reason: "Você recebeu este e-mail porque um administrador da equipe convidou este endereço.",
         } : input.locale === "de" ? {
           subject: `${inviter} hat Sie zu ${org} auf Waka eingeladen`,
           invite: (who: string, team: string) => `${who} hat Sie als ${admin ? "Admin" : "Mitglied"} zum Team ${team} auf Waka eingeladen.`,
           signIn: (email: string) => `Melden Sie sich mit ${email} bei Waka an und öffnen Sie diesen Link, um die Einladung anzunehmen:`,
+          title: (team: string) => ["Treten Sie ", { accent: team }, " bei"],
+          action: "Einladung annehmen",
+          reason: "Sie erhalten diese E-Mail, weil ein Admin des Teams diese Adresse eingeladen hat.",
         } : {
           subject: `${inviter} invited you to join ${org} on Waka`,
           invite: (who: string, team: string) => `${who} invited you to join ${team} on Waka as ${admin ? "an admin" : "a member"}.`,
           signIn: (email: string) => `Sign in to Waka with ${email}, then open this link to accept:`,
+          title: (team: string) => ["Join ", { accent: team }],
+          action: "Accept invitation",
+          reason: "You received this because an admin of the team invited this address.",
         };
   const text = [lines.invite(inviter, org), lines.signIn(input.email), link].join("\n");
-  const html = [
-    `<p>${lines.invite(h(inviter), h(org))}</p>`,
-    `<p>${lines.signIn(h(input.email))}</p>`,
-    `<p><a href="${h(link)}">${h(link)}</a></p>`,
-  ].join("\n");
+  const html = renderEmailHtml({
+    locale: input.locale,
+    subject: lines.subject,
+    preheader: lines.invite(inviter, org),
+    title: lines.title(org),
+    paragraphs: [lines.invite(inviter, org), lines.signIn(input.email)],
+    action: { label: lines.action, url: link },
+    showLink: true,
+    reason: lines.reason,
+    baseURL,
+  });
   return { to: input.email, subject: lines.subject, text, html };
 }

@@ -4,8 +4,9 @@ import { readCreditUsd, type CreditUsageAlert } from "@waka/db/credits";
 import { appBaseURL } from "../auth/origin";
 import { isPlaceholderEmail } from "../auth/placeholder-email";
 import { formatCredits } from "../credits";
-import { emailSenderFromEnv, escapeHtml } from "../email";
-import { emailLocale } from "../locale";
+import { emailSenderFromEnv } from "../email";
+import { renderEmailHtml } from "../email-layout";
+import { emailLocale, type Locale } from "../locale";
 
 const messages = {
   en: {
@@ -26,6 +27,7 @@ const messages = {
     invoice: "Pay the Stripe invoice",
     askSubject: (name: string) => `${name} asks for more Waka credits`,
     askBody: (name: string, team: string) => `${name} asked an admin of ${team} to add Waka credits.`,
+    reason: (team: string) => `You received this because you are an admin of ${team}.`,
   },
   zh: {
     subjects: { 70: "Waka 积分已使用 70%", 90: "Waka 积分已使用 90%", 100: "你的团队已用完 Waka 积分" },
@@ -45,6 +47,7 @@ const messages = {
     invoice: "支付 Stripe 发票",
     askSubject: (name: string) => `${name} 请你补充 Waka 积分`,
     askBody: (name: string, team: string) => `${name} 请 ${team} 的管理员补充 Waka 积分。`,
+    reason: (team: string) => `你收到这封邮件，是因为你是 ${team} 的管理员。`,
   },
   "pt-BR": {
     subjects: { 70: "Créditos Waka: 70% usados", 90: "Créditos Waka: 90% usados", 100: "Sua equipe está sem créditos Waka" },
@@ -64,6 +67,7 @@ const messages = {
     invoice: "Pagar a fatura da Stripe",
     askSubject: (name: string) => `${name} pediu mais créditos Waka`,
     askBody: (name: string, team: string) => `${name} pediu a um administrador de ${team} para adicionar créditos Waka.`,
+    reason: (team: string) => `Você recebeu este e-mail porque é administrador de ${team}.`,
   },
   de: {
     subjects: { 70: "Waka-Guthaben: 70 % verbraucht", 90: "Waka-Guthaben: 90 % verbraucht", 100: "Ihrem Waka-Team ist das Guthaben ausgegangen" },
@@ -83,10 +87,16 @@ const messages = {
     invoice: "Stripe-Rechnung bezahlen",
     askSubject: (name: string) => `${name} bittet um weiteres Waka-Guthaben`,
     askBody: (name: string, team: string) => `${name} hat einen Admin von ${team} gebeten, Waka-Guthaben aufzuladen.`,
+    reason: (team: string) => `Sie erhalten diese E-Mail, weil Sie Admin von ${team} sind.`,
   },
 } as const;
 
 const MAX_BILLING_EMAIL_ADMINS = 5;
+
+/** Billing emails use their subject as the heading, one line of detail and a button. */
+function billingHtml(locale: Locale, subject: string, line: string, action: { label: string; url: string }, reason: string) {
+  return renderEmailHtml({ locale, subject, preheader: line, title: [subject], paragraphs: [line], action, reason });
+}
 
 async function billingAdminRecipients(organizationId: string) {
   const org = await db.query.organization
@@ -132,7 +142,7 @@ export async function emailBillingAdmins(organizationId: string, notice: CreditU
     try {
       await send({
         to: user.email, subject, text: `${line}\n\n${label}: ${url}`,
-        html: `<p>${escapeHtml(line)}</p><p><a href="${escapeHtml(url)}">${escapeHtml(label)}</a></p>`,
+        html: billingHtml(locale, subject, line, { label, url }, copy.reason(org.name)),
       });
     } catch {
       console.error("[billing] Failed to send billing email", organizationId);
@@ -151,12 +161,14 @@ export async function emailCreditRequest(organizationId: string, requester: stri
   if (!org) return { recipients: 0, admins: [] };
   const url = new URL("/billing", appBaseURL()).href;
   const sent = await Promise.all(org.recipients.map(async ({ user }) => {
-    const copy = messages[emailLocale(user.locale)];
+    const locale = emailLocale(user.locale);
+    const copy = messages[locale];
     const line = copy.askBody(requester, org.name);
+    const subject = copy.askSubject(requester);
     try {
       await send({
-        to: user.email, subject: copy.askSubject(requester), text: `${line}\n\n${copy.billing}: ${url}`,
-        html: `<p>${escapeHtml(line)}</p><p><a href="${escapeHtml(url)}">${escapeHtml(copy.billing)}</a></p>`,
+        to: user.email, subject, text: `${line}\n\n${copy.billing}: ${url}`,
+        html: billingHtml(locale, subject, line, { label: copy.billing, url }, copy.reason(org.name)),
       });
       return user.name.trim() || user.email;
     } catch {

@@ -56,6 +56,8 @@ const nextConfig: NextConfig = {
     const docRobots = [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet, noimageindex" }];
     return [
       { source: "/docs-runtime/v1/:file", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      // Email clients load the public site's fonts from another origin (see lib/email-layout.ts).
+      { source: "/editorial/fonts/:file", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
       { source: "/p/:path*", headers: docRobots },
       { source: "/api/docs/:path*", headers: docRobots },
     ];

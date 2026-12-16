@@ -1,4 +1,5 @@
-import { emailSenderFromEnv, escapeHtml, hasResendKey, type EmailMessage, type EmailSender } from "../email";
+import { emailSenderFromEnv, hasResendKey, type EmailMessage, type EmailSender } from "../email";
+import { renderEmailHtml } from "../email-layout";
 import type { Locale } from "../locale";
 import { isPlaceholderEmail } from "./placeholder-email";
 
@@ -96,12 +97,18 @@ function deletionCodeEmail(input: DeletionCodeEmailInput): EmailMessage {
     ignore,
   ].join("\n");
 
-  const h = escapeHtml;
-  const html = [
-    `<p>${h(intro)}</p>`,
-    `<p style="font-size:28px;font-weight:600;letter-spacing:6px">${h(input.code)}</p>`,
-    `<p>${h(ignore)}</p>`,
-  ].join("\n");
+  const title = zh
+    ? ["确认", { accent: isOrg ? "删除团队" : "删除账号" }]
+    : pt
+      ? ["Confirme a ", { accent: isOrg ? "exclusão da equipe" : "exclusão da conta" }]
+      : de
+        ? [{ accent: isOrg ? "Team löschen" : "Konto löschen" }, " bestätigen"]
+        : ["Confirm ", { accent: isOrg ? "team deletion" : "account deletion" }];
+  const reason = zh ? "你收到这封邮件，是因为这个 Waka 账号请求了永久删除。"
+    : pt ? "Você recebeu este e-mail porque esta conta Waka solicitou uma exclusão permanente."
+      : de ? "Sie erhalten diese E-Mail, weil für dieses Waka-Konto eine endgültige Löschung angefordert wurde."
+        : "You received this because this Waka account requested a permanent deletion.";
+  const html = renderEmailHtml({ locale: input.locale, subject, preheader: intro, title, paragraphs: [intro], code: input.code, note: ignore, reason });
 
   return { to: input.email, subject, text, html };
 }
