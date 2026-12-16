@@ -31,6 +31,11 @@ describe("email layout", () => {
     assert.match(html, /If the button does not work/);
   });
 
+  it("lets long words and links wrap inside the card", () => {
+    const html = renderEmailHtml({ locale: "de", subject: "s", title: ["t"], paragraphs: ["p"], baseURL: null });
+    assert.match(html, /<td class="waka-card"[^>]*word-break:break-word/);
+  });
+
   it("leaves out the logo, fonts and home link without a public origin", () => {
     const html = renderEmailHtml({ locale: "zh", subject: "s", title: ["t"], paragraphs: [], baseURL: null });
     assert.doesNotMatch(html, /<img|@font-face|href=/);

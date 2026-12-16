@@ -127,7 +127,7 @@ ${preheader}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.canvas}" style="background:${C.canvas}">
 <tr><td align="center" style="padding:32px 12px 36px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">
-<tr><td class="waka-card" bgcolor="${C.paper}" style="background:${C.paper};border:1px solid ${C.rule};border-radius:12px;padding:30px 36px 32px">
+<tr><td class="waka-card" bgcolor="${C.paper}" style="background:${C.paper};border:1px solid ${C.rule};border-radius:12px;padding:30px 36px 32px;word-break:break-word">
 ${brandLinked}
 <h1 class="waka-title" style="margin:26px 0 14px;font-family:${SERIF};font-size:34px;line-height:1.12;font-weight:400;color:${C.ink}">${title}</h1>
 ${blocks.join("\n")}
