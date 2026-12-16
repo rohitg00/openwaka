@@ -20,6 +20,7 @@ import { WakaMark } from "@/components/waka-mark";
 import { ChatSkeleton } from "@/components/workbench-loading";
 import { ComposerAttachments, fileParts, UserAttachments, useChatAttachments } from "@/components/chat-attachments";
 import { useWorkbenchOrg } from "@/components/workbench-state";
+import { captureChatEvent, type ChatHint } from "@/lib/analytics/client";
 import type { ChatAppId } from "@/lib/chat-apps";
 import { useLocale } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
@@ -83,6 +84,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("prompt") ?? "" : "",
   );
   const { state: skillsState } = useSkillsList();
+  const { state: workbench, dataSource, reloadWorkbench } = useDemo();
   const [promptHistory, setPromptHistory] = React.useState<Record<string, PromptHistoryEntry>>({});
   const submittingOptionRef = React.useRef(false);
   const [interrupted, setInterrupted] = React.useState<InterruptedSend[]>([]);
@@ -258,6 +260,26 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   React.useEffect(() => {
     if (!busy) submittingOptionRef.current = false;
   }, [busy]);
+  // The hint above the composer follows the member's scheduled tasks: with none, a settled reply offers to repeat
+  // the work; with one, the chat apps hint gives the results somewhere to go. Unknown tasks show neither.
+  const tasksKnown = dataSource === "live";
+  const hasTasks = workbench.reminders.length > 0;
+  const lastVisible = visibleItems.at(-1);
+  const openSignIn = lastVisible ? parseChatSignIn(lastVisible.text) : null;
+  const replySettled = hasUserTurn && !busy && !waiting && lastVisible?.role === "assistant" && !activePromptId &&
+    !(openSignIn && !openSignIn.settled);
+  // A task approved in this chat is saved by the turn, so reread the tasks when a reply ends while none is known.
+  const wasBusy = React.useRef(false);
+  const userTurns = visible.filter((message) => message.role === "user").length;
+  React.useEffect(() => {
+    if (wasBusy.current && !busy) {
+      if (tasksKnown && !hasTasks) reloadWorkbench();
+      if (userTurns === 1 && lastVisible?.role === "assistant") captureChatEvent({ event: "waka_first_reply_received" });
+    }
+    wasBusy.current = busy;
+  });
+  /** The starter card whose command is in the composer, so a sent message can say it began from one. */
+  const starterSkill = React.useRef<string | null>(null);
   const askedIntro = React.useRef(false);
   React.useEffect(() => {
     if (!empty || askedIntro.current) return;
@@ -279,6 +301,12 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
         activePromptId in prev ? prev : { ...prev, [activePromptId]: { selectedLabel: choice?.label ?? null } },
       );
     }
+    captureChatEvent({
+      event: "waka_chat_message_sent",
+      first: !hasUserTurn,
+      from_starter: Boolean(starterSkill.current && text.startsWith(`/${starterSkill.current} `)),
+    });
+    starterSkill.current = null;
     setDraft("");
     attachments.clear();
     setSendFailed(false);
@@ -384,6 +412,8 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                 type="button"
                 onClick={() => {
                   setDraft(skillCommandText(card.name, card.prompts[0]));
+                  starterSkill.current = card.name;
+                  captureChatEvent({ event: "waka_starter_clicked", skill: card.name });
                   input.current?.focus();
                 }}
                 className="group flex flex-col gap-1 rounded-xl border border-border bg-card px-3.5 py-2.5 text-left transition-colors hover:border-foreground/35"
@@ -392,14 +422,24 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                   <span className="truncate">{card.title}</span>
                   <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" aria-hidden />
                 </span>
-                <span className="line-clamp-1 text-xs text-muted-foreground">{card.prompts[0] ?? card.tagline}</span>
+                <span className="line-clamp-1 text-xs text-muted-foreground">{card.deliverable}</span>
               </button>
             ))}
           </div>
         </section>
       ) : null}
       {stopFailed && (busy || pending) ? <p role="alert" className="mb-2 text-sm text-destructive">{t("chatStopError")}</p> : null}
-      <ChatAppsHint chatApps={chatApps} />
+      {!tasksKnown ? null : hasTasks ? (
+        <ChatAppsHint chatApps={chatApps} />
+      ) : replySettled && !draft.trim() ? (
+        <ScheduleHint
+          onSchedule={() => {
+            captureChatEvent({ event: "waka_hint_clicked", hint: "schedule" });
+            setDraft(t("chatScheduleHintDraft"));
+            input.current?.focus();
+          }}
+        />
+      ) : null}
       <form
         className={cn(
           "relative rounded-2xl border border-input bg-card transition-colors focus-within:border-input-hover dark:bg-input/30",
@@ -659,10 +699,72 @@ function AssistantAvatar() {
   );
 }
 
+const HINT_CLASSES = "mx-auto mb-2.5 flex max-w-full items-center gap-2.5 rounded-2xl bg-muted py-1 pr-1 pl-3 text-[13px] text-muted-foreground";
+const HINT_DISMISS_CLASSES = "flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+const SCHEDULE_HINT_DISMISSED_KEY = "waka:schedule-hint-dismissed";
+
+/** Records once, when a hint appears, which one it was. */
+function HintShown({ hint }: { hint: ChatHint }) {
+  React.useEffect(() => {
+    captureChatEvent({ event: "waka_hint_shown", hint });
+  }, [hint]);
+  return null;
+}
+
+/**
+ * After a reply, a quiet, dismissible offer to repeat the work on a schedule, for a member with no scheduled task.
+ * Choosing it only drafts the request in the composer; the member edits and sends it, and Waka asks for approval
+ * as for any scheduled task. Nothing once dismissed in this browser.
+ */
+function ScheduleHint({ onSchedule }: { onSchedule: () => void }) {
+  const { t } = useLocale();
+  const [dismissed, setDismissed] = React.useState(true);
+
+  React.useEffect(() => {
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem(SCHEDULE_HINT_DISMISSED_KEY);
+    } catch {}
+    const timer = window.setTimeout(() => setDismissed(stored === "1"));
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  if (dismissed) return null;
+
+  function dismiss() {
+    setDismissed(true);
+    captureChatEvent({ event: "waka_hint_dismissed", hint: "schedule" });
+    try {
+      window.localStorage.setItem(SCHEDULE_HINT_DISMISSED_KEY, "1");
+    } catch {}
+  }
+
+  return (
+    <div role="note" className={HINT_CLASSES}>
+      <HintShown hint="schedule" />
+      <CalendarClock aria-hidden className="size-4 shrink-0" strokeWidth={1.7} />
+      <span className="min-w-0">
+        {t("chatScheduleHint")}{" "}
+        <button
+          type="button"
+          onClick={onSchedule}
+          className="font-medium whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {t("chatScheduleHintAction")} →
+        </button>
+      </span>
+      <button type="button" onClick={dismiss} aria-label={t("chatAppsHintDismiss")} className={HINT_DISMISS_CLASSES}>
+        <X aria-hidden className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
 const HINT_DISMISSED_KEY = "waka:chat-apps-hint-dismissed";
 
 /**
  * A quiet, dismissible pointer to the chat apps this deployment has set up that the member hasn't linked yet.
+ * The caller shows it once the member has a scheduled task, when its results have somewhere to go.
  * Nothing when none is set up (admins find setup on Chat apps) or once dismissed in this browser.
  * Slack has no per-member link, so it counts whenever the team has connected its app.
  */
@@ -706,13 +808,15 @@ function ChatAppsHint({ chatApps }: { chatApps: ChatAppId[] }) {
 
   function dismiss() {
     setDismissed(true);
+    captureChatEvent({ event: "waka_hint_dismissed", hint: "chat_apps" });
     try {
       window.localStorage.setItem(HINT_DISMISSED_KEY, "1");
     } catch {}
   }
 
   return (
-    <div role="note" className="mx-auto mb-2.5 flex max-w-full items-center gap-2.5 rounded-2xl bg-muted py-1 pr-1 pl-3 text-[13px] text-muted-foreground">
+    <div role="note" className={HINT_CLASSES}>
+      <HintShown hint="chat_apps" />
       <span aria-hidden className="flex shrink-0 items-center gap-1">
         {unlinked.map((app) => <ChannelLogo key={app} id={app} className="size-4" />)}
       </span>
@@ -720,6 +824,7 @@ function ChatAppsHint({ chatApps }: { chatApps: ChatAppId[] }) {
         {t("chatAppsHint", { apps: listApps(unlinked, locale) })}{" "}
         <Link
           href={unlinked.length === 1 && unlinked[0] === "whatsapp" ? "/channels?connect=whatsapp" : "/channels"}
+          onClick={() => captureChatEvent({ event: "waka_hint_clicked", hint: "chat_apps" })}
           className="font-medium whitespace-nowrap text-foreground underline-offset-4 hover:underline"
         >
           {t("navBots")} →
@@ -729,7 +834,7 @@ function ChatAppsHint({ chatApps }: { chatApps: ChatAppId[] }) {
         type="button"
         onClick={dismiss}
         aria-label={t("chatAppsHintDismiss")}
-        className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        className={HINT_DISMISS_CLASSES}
       >
         <X aria-hidden className="size-3.5" />
       </button>

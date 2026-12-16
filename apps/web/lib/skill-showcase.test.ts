@@ -78,9 +78,18 @@ describe("skill-showcase", () => {
       { name: "amazon-category-report", description: "Amazon", files: ["SKILL.md"], enabled: true, shadowed: false },
     ];
     const starters = featuredChatStarters(managed, [], "en", 4);
+    // The curated request leads under the member's own words; a disabled one gives its place to the next featured playbook.
     assert.deepEqual(
       starters.map((card) => card.name),
-      ["influencer-outreach", "b2b-lead-finder", "amazon-category-report"],
+      ["b2b-lead-finder", "influencer-outreach", "amazon-category-report"],
+    );
+    assert.deepEqual(starters.slice(0, 2).map((card) => card.title), ["Find me new customers", "Influencer Discovery & Outreach"]);
+    assert.equal(featuredChatStarters(managed, [], "zh", 1)[0]!.title, "帮我找一批客户");
+    const all = ["b2b-lead-finder", "ad-library-spy", "competitor-site-intel", "account-tracker", "influencer-outreach"]
+      .map((name) => ({ name, description: name, files: ["SKILL.md"], enabled: true, shadowed: false }));
+    assert.deepEqual(
+      featuredChatStarters(all, [], "en", 4).map((card) => card.title),
+      ["Find me new customers", "Show me what competitors are advertising", "Compare my site with competitors", "Track competitor accounts every week"],
     );
 
     const sorted = sortShowcaseCards([

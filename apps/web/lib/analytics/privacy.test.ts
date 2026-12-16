@@ -23,6 +23,7 @@ test("analytics removes OAuth parameters, invite tokens, document names, and tit
 
 test("unknown URLs are categorized without exporting arbitrary path segments", () => {
   assert.equal(analyticsPath("/overview?org=private"), "/overview");
+  assert.equal(analyticsPath("/chat?prompt=%2Fb2b-lead-finder+private+request"), "/chat");
   assert.equal(analyticsPath("/channels?slack=connected"), "/channels");
   assert.equal(analyticsPath("/bots?connect=whatsapp"), "/channels");
   assert.equal(analyticsPath("/channels/private-token"), "/channels/[id]");

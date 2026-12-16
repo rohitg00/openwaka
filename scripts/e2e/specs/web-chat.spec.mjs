@@ -608,28 +608,22 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await other.getByRole("button", { name: "Send" }).waitFor();
     t.assert.equal(await intro.count(), 1);
     t.assert.equal(await other.locator(".is-user").count(), 0);
-    // The member hasn't linked WhatsApp, the only chat app set up here, so a quiet hint points to Chat apps.
+    // Nothing is suggested above the composer before Waka has done anything for the member.
     const hint = other.getByRole("note");
-    await hint.getByText("You can also chat with Waka in WhatsApp.").waitFor();
-    t.assert.equal(await hint.getByRole("link", { name: "Chat apps →" }).getAttribute("href"), "/channels?connect=whatsapp");
-    await t.screenshot(other, "introduction", { caption: "A new member's first visit: Waka introduces itself, and the hint links to Chat apps." });
+    t.assert.equal(await hint.count(), 0);
+    await t.screenshot(other, "introduction", { caption: "A new member's first visit: Waka introduces itself, with no hint above the composer yet." });
     const introRequests = modelRequests.filter((request) => lastUserText(request.prompt).includes("for the first time"));
     t.assert.equal(introRequests.length, 2);
     t.assert.ok(lastUserText(introRequests[1].prompt).includes("Web Chat Teammate") && lastUserText(introRequests[1].prompt).includes("English"));
-    // The introduction names only the chat apps this deployment has set up.
-    t.assert.ok(lastUserText(introRequests[1].prompt).includes("chat with you in WhatsApp (see the Chat apps page)"));
-    t.assert.ok(!/Telegram|Slack/.test(lastUserText(introRequests[1].prompt)));
+    // The introduction stays on what Waka can do now, and tells the model how to answer a member who only says hello.
+    t.assert.ok(lastUserText(introRequests[1].prompt).includes("under 60 words"));
+    t.assert.ok(lastUserText(introRequests[1].prompt).includes("just a greeting") && lastUserText(introRequests[1].prompt).includes("ask_question"));
+    t.assert.ok(!/WhatsApp|Telegram|Slack/.test(lastUserText(introRequests[1].prompt)));
     t.assert.ok(modelRequests.every((request) => !JSON.stringify(request.prompt).includes("[waka:intro]")));
 
     // A reload, or the hidden first message sent again, doesn't introduce Waka twice.
     await other.reload();
     await intro.filter({ hasText: INTRO }).waitFor({ timeout: 30_000 });
-    // Dismissing the hint keeps it closed in this browser.
-    await hint.getByRole("button", { name: "Dismiss" }).click();
-    await hint.waitFor({ state: "detached" });
-    await other.reload();
-    await intro.filter({ hasText: INTRO }).waitFor({ timeout: 30_000 });
-    t.assert.equal(await other.getByRole("note").count(), 0);
     const requestsBeforeReplay = modelRequests.length;
     const replay = await other.request.post(web.url + "/eve/v1/web", {
       headers: { origin: web.url },
@@ -656,6 +650,32 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     // The teammate's session never saw the admin's conversation.
     const teammateRequest = modelRequests.find((request) => lastUserText(request.prompt) === privateText);
     t.assert.ok(teammateRequest && !JSON.stringify(teammateRequest.prompt).includes("Say hello"));
+
+    // After a reply, a member with no scheduled task is offered to repeat the work. Choosing it only drafts the request.
+    await hint.getByText("Want me to do this regularly?").waitFor();
+    await t.screenshot(other, "schedule-hint", { caption: "After Waka's reply, a member with no scheduled task sees one quiet offer to repeat the work." });
+    await hint.getByRole("button", { name: "Set a time →" }).click();
+    t.assert.equal(await otherInput.inputValue(), "Do this again every Monday at 9am and send me the new results.");
+    t.assert.equal(await hint.count(), 0);
+    await t.screenshot(other, "schedule-hint-draft", { caption: "Choosing the offer drafts the request in the composer for the member to edit and send." });
+    await otherInput.fill("");
+    await hint.getByText("Want me to do this regularly?").waitFor();
+    // With a scheduled task, the hint points to the chat app the member hasn't linked: WhatsApp, the only one set up here.
+    await t.api(teammate, `/api/orgs/${team.id}/reminders`, {
+      method: "POST",
+      body: { title: "Later check", instruction: "Check later.", schedule: { kind: "once", at: "2030-01-01 09:00" }, platform: "web" },
+    });
+    await other.reload();
+    await hint.getByText("You can also chat with Waka in WhatsApp.").waitFor({ timeout: 30_000 });
+    t.assert.equal(await hint.getByRole("link", { name: "Chat apps →" }).getAttribute("href"), "/channels?connect=whatsapp");
+    t.assert.equal(await other.getByText("Want me to do this regularly?").count(), 0);
+    await t.screenshot(other, "chat-apps-hint", { caption: "Once the member has a scheduled task, the hint links to Chat apps instead." });
+    // Dismissing the hint keeps it closed in this browser.
+    await hint.getByRole("button", { name: "Dismiss" }).click();
+    await hint.waitFor({ state: "detached" });
+    await other.reload();
+    await other.locator(".is-assistant", { hasText: "echo: Only mine" }).waitFor({ timeout: 30_000 });
+    t.assert.equal(await other.getByRole("note").count(), 0);
 
     await otherInput.fill("/sk");
     await other.getByRole("option", { name: "/skill-creator" }).waitFor();

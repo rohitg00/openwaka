@@ -25,6 +25,7 @@ import {
   type ConnectionScope,
   type ServiceAccountsBody,
 } from "@/components/connector-shared";
+import { captureChatEvent } from "@/lib/analytics/client";
 import { disconnectConnectorAccount, renameConnectorAccount, saveConnectorAccountScope } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
@@ -136,6 +137,11 @@ export function ConnectorServiceView({ service }: { service: string }) {
     }
   }, [pendingConnect, body]);
   useOauthReturn(service, body?.service.displayName ?? null, reload);
+  // Counted once the catalog confirms the service, so a mistyped address sends nothing.
+  const known = Boolean(body);
+  React.useEffect(() => {
+    if (known) captureChatEvent({ event: "waka_connector_opened", connector: service });
+  }, [known, service]);
 
   if (!body) {
     return (

@@ -8,7 +8,7 @@ const publicLandingPaths = LOCALES.flatMap((locale) => {
   const paths = [PRODUCT_OVERVIEW, PRICING_PATH, "/integrations", "/privacy", "/terms", "/support", "/security", ...SOLUTION_PAGES.map(solutionHref), PLAYBOOKS_PATH];
   return [prefix || "/", ...paths.map((path) => `${prefix}${path}`)];
 });
-const PUBLIC_PATHS = new Set([...publicLandingPaths, "/login", "/sign-up", "/billing", "/overview", "/orgs", "/onboarding/org", "/channels", "/reminders", "/connector", "/connector/callback", "/pages", "/skills", "/conversations", "/team", "/members", "/usage", "/account"]);
+const PUBLIC_PATHS = new Set([...publicLandingPaths, "/login", "/sign-up", "/billing", "/overview", "/orgs", "/onboarding/org", "/chat", "/channels", "/reminders", "/connector", "/connector/callback", "/pages", "/skills", "/conversations", "/team", "/members", "/usage", "/account"]);
 
 /** Keep page categories, never invite tokens, document names, or resource IDs. */
 export function analyticsPath(path: string): string {

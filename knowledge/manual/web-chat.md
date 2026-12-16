@@ -22,13 +22,14 @@ The Chat page of the Waka web console is a private one-to-one conversation betwe
 
 ## How to use it
 
-- Open Chat and type your request. In a new, empty conversation, Waka starts with a short self-introduction in your language: a few things it can do with the skills and connections your team actually has, and which chat apps are available. That first reply counts as a normal request.
+- Open Chat and type your request. In a new, empty conversation, Waka starts with a short self-introduction in your language: what it is and three jobs it can do right now with the skills and connections your team actually has. That first reply counts as a normal request. If your first message is only a greeting or a question about what Waka is, it answers briefly and offers three jobs to pick from.
+- Before your first message, the page suggests up to four jobs above the message box. Click one to put a ready-made request in the message box; edit it if you like, and nothing is sent until you send it.
 - Approvals and questions appear as buttons under Waka's reply. Click one, type its number or label, or reply with a short confirmation or cancellation word in your language for the active approval (see [Approvals](approvals.md)). Buttons lock once you choose or once the conversation moves on. Requests to sign in to a connected service or connect WhatsApp, Telegram or Slack (for admins) appear as a link or button card in chat.
 - To send Waka images or files, click the paperclip button, drag them onto the message box, or paste a screenshot. Each file uploads right away; send once they are ready, with or without text. Your images and videos show in your message, and other files appear as links only you can open.
 - Stop a reply with Stop while it is running.
 - If the reply is interrupted, for example by a lost connection, the page shows "Still working…" and keeps checking for the answer for up to 30 minutes. You can send another message meanwhile.
 - Files Waka sends arrive as a download link that only you can open. Images (PNG, JPEG, GIF, WebP) and videos (MP4, WebM, MOV) also show in the reply: click an image, or the expand button on a video, to view it larger. Other files, including SVG, stay links only.
-- Above the message box, a note can point to chat apps your team offers that you have not linked yet. You can dismiss it.
+- Above the message box, one note at a time can appear, and you can dismiss it. After a reply, if you have no scheduled task, it offers to repeat the work on a schedule: choosing it drafts the request for you to edit and send. Once you have a scheduled task, it points to chat apps your team offers that you have not linked yet.
 
 ## Limits and boundaries
 

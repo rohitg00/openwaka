@@ -156,6 +156,11 @@ Use the same project for both so a visit and its conversions join up. Without a 
 | --- | --- | --- |
 | `$pageview`, `$pageleave` | Browser | Page load and client navigation. |
 | `waka_entry_clicked` | Browser | A public landing-page entry button. Properties: `signed_in`, `placement` (`navigation`, `hero`, `use_cases`, `getting_started`, `bottom`), `destination` (`/channels` or `/login`). |
+| `waka_starter_clicked` | Browser | A member clicks a starter card in web chat. Properties: `skill` (the playbook name). |
+| `waka_chat_message_sent` | Browser | A member sends a message in web chat. Properties: `first` (no earlier message of theirs in the conversation), `from_starter` (the message still begins with the clicked starter's command). |
+| `waka_first_reply_received` | Browser | A reply ends while the conversation holds exactly one message from the member. |
+| `waka_hint_shown`, `waka_hint_clicked`, `waka_hint_dismissed` | Browser | The hint above the web chat composer appears, is followed or is dismissed. Properties: `hint` (`schedule` or `chat_apps`). |
+| `waka_connector_opened` | Browser | A member opens a catalog service's page in Integrations, once the catalog confirms the service. Properties: `connector` (the catalog service ID). |
 | `waka_signed_up` | Server | A web user is created. Sets the person property `email`. |
 | `waka_signed_in` | Server | A session is created, including OAuth. |
 | `waka_team_created` | Server | A team is created, including the automatic first team. Properties: `org_id`. |
@@ -208,8 +213,8 @@ Before PostHog's first pageview the browser reads the current session ([browser-
 
 [privacy.ts](../apps/web/lib/analytics/privacy.ts) rewrites every outgoing browser event, including `$set` and `$set_once`:
 
-- Autocapture, session recording, heatmaps, dead-click capture, performance capture, exception capture, surveys and feature-flag requests are disabled. Only the events above are sent. Profiles exist only for identified users.
-- URLs lose query strings and fragments. Public landing pages keep their path (each language has its own); invitation, document, skill, conversation, bot, reminder and connector pages become `/<section>/[id]`; other unknown paths become `/other`.
+- Autocapture, session recording, heatmaps, dead-click capture, performance capture, exception capture, surveys and feature-flag requests are disabled. Only the events above are sent, and web chat events never carry message text. Profiles exist only for identified users.
+- URLs lose query strings and fragments. Public landing pages and the console's own pages, including `/chat`, keep their path (each language has its own); invitation, document, skill, conversation, bot, reminder and connector pages become `/<section>/[id]`; other unknown paths become `/other`.
 - External referrers keep only their origin.
 - Properties named like `title` or `search_keyword` are dropped. UTM properties are kept.
 

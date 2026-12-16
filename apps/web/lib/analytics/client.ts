@@ -72,6 +72,26 @@ export function captureEntryClick(signedIn: boolean, placement: EntryPlacement) 
   }).catch(() => {});
 }
 
+/** What the hint above the web chat composer offers: repeating the work on a schedule, or linking a chat app. */
+export type ChatHint = "schedule" | "chat_apps";
+
+type ChatEvent =
+  | { event: "waka_starter_clicked"; skill: string }
+  | { event: "waka_chat_message_sent"; first: boolean; from_starter: boolean }
+  | { event: "waka_first_reply_received" }
+  | { event: "waka_hint_shown" | "waka_hint_clicked" | "waka_hint_dismissed"; hint: ChatHint }
+  | { event: "waka_connector_opened"; connector: string };
+
+/**
+ * Record what a member does around web chat's first steps. Properties are fixed names, catalog IDs and flags only:
+ * never message text, account names or URLs.
+ */
+export function captureChatEvent({ event, ...properties }: ChatEvent) {
+  void analyticsClient().then((client) => {
+    client?.capture(event, properties);
+  }).catch(() => {});
+}
+
 export function identifyAnalyticsUser(user: BrowserSessionUser | null) {
   void analyticsClient().then((client) => {
     if (client) applySessionIdentity(client, user);

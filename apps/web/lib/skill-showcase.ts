@@ -245,7 +245,50 @@ export function sortShowcaseCards(cards: readonly SkillShowcaseCard[]): SkillSho
   });
 }
 
-/** Pick up to `limit` featured Waka playbooks for the Web Chat quick-start strip; team skills are not listed. */
+/**
+ * The jobs the Web Chat quick-start strip leads with, in order, each titled as the request a member would make.
+ * New members rarely clicked cards titled with playbook names, so the strip speaks in their words; these four run
+ * without connecting anything first.
+ */
+const CHAT_STARTER_REQUESTS: readonly { name: string; title: LocalizedText }[] = [
+  {
+    name: "b2b-lead-finder",
+    title: { en: "Find me new customers", zh: "帮我找一批客户", "pt-BR": "Encontre novos clientes para mim", de: "Finde neue Kunden für mich" },
+  },
+  {
+    name: "ad-library-spy",
+    title: {
+      en: "Show me what competitors are advertising",
+      zh: "看看对手在投什么广告",
+      "pt-BR": "Mostre o que os concorrentes estão anunciando",
+      de: "Zeig mir, was die Konkurrenz bewirbt",
+    },
+  },
+  {
+    name: "competitor-site-intel",
+    title: {
+      en: "Compare my site with competitors",
+      zh: "对比我和对手的网站",
+      "pt-BR": "Compare meu site com os concorrentes",
+      de: "Vergleiche meine Website mit der Konkurrenz",
+    },
+  },
+  {
+    name: "account-tracker",
+    title: {
+      en: "Track competitor accounts every week",
+      zh: "每周盯住几个对手的账号",
+      "pt-BR": "Acompanhe contas de concorrentes toda semana",
+      de: "Beobachte Konkurrenz-Accounts jede Woche",
+    },
+  },
+];
+
+/**
+ * Pick up to `limit` Waka playbooks for the Web Chat quick-start strip; team skills are not listed.
+ * The curated requests come first under their request title. When one is disabled or replaced by a team skill,
+ * the next featured playbook takes its place under its own title.
+ */
 export function featuredChatStarters(
   managed: readonly { name: string; description: string; files: string[]; enabled: boolean; shadowed: boolean }[],
   team: readonly { name: string; description: string; paths: string[]; enabled: boolean }[],
@@ -258,9 +301,13 @@ export function featuredChatStarters(
     .map((skill) =>
       showcaseForSkill({ name: skill.name, description: skill.description, source: "managed", enabled: true, shadowed: skill.shadowed, filesCount: skill.files.length }, locale),
     );
-  return sortShowcaseCards(cards)
-    .filter((card) => card.featured)
-    .slice(0, limit);
+  const curated = CHAT_STARTER_REQUESTS.flatMap((request) => {
+    const card = cards.find((item) => item.name === request.name);
+    return card ? [{ ...card, title: request.title[locale] }] : [];
+  });
+  const curatedNames = new Set(curated.map((card) => card.name));
+  const others = sortShowcaseCards(cards).filter((card) => card.featured && !curatedNames.has(card.name));
+  return [...curated, ...others].slice(0, limit);
 }
 
 export const CURATED_MANAGED_SKILL_NAMES = [...new Set([...Object.keys(MANAGED_SHOWCASE_FALLBACK), ...SKILL_SOLUTION_SLUGS])];

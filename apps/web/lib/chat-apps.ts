@@ -18,17 +18,11 @@ function configuredChatApps(env: NodeJS.ProcessEnv = process.env): ChatAppId[] {
 }
 
 /** Chat apps a member can use in the team: the configured ones, plus Slack when the team has connected its app. */
-export function teamChatApps(slackConnected: boolean): ChatAppId[] {
+function teamChatApps(slackConnected: boolean): ChatAppId[] {
   return slackConnected ? [...configuredChatApps(), "slack"] : configuredChatApps();
 }
 
 export async function connectedChatApps(organizationId: string | null) {
   const slack = organizationId && await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }).then((row) => row ?? null);
   return teamChatApps(Boolean(slack));
-}
-
-const NAMES: Record<ChatAppId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", slack: "Slack" };
-
-export function chatAppName(id: ChatAppId) {
-  return NAMES[id];
 }

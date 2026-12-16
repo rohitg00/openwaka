@@ -12,7 +12,6 @@ import type { Delivery } from "eve/sessions";
 import { offeredBudget } from "../../lib/aisa-choices";
 import { inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
-import { chatAppName, teamChatApps } from "../../lib/chat-apps";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { LANGUAGE_NAMES, type Locale } from "../../lib/locale";
 import {
@@ -395,23 +394,24 @@ async function claimIntroduction(threadId: string) {
   return state.setIfNotExists(`intro:${threadId}`, true);
 }
 
-/** What the model reads instead of the hidden first message. The member never sees it. */
+/**
+ * What the model reads instead of the hidden first message. The member never sees it.
+ *
+ * It also says how to answer a member who opens with only a greeting: half of new members do, and this message is
+ * the one place that reaches exactly their conversation, without counting turns or keeping state.
+ */
 async function introduction(member: WebMember) {
   const team = await db.query.organization
-    .findFirst({
-      where: { id: member.orgId },
-      columns: { name: true, wakaName: true },
-      with: { slackConnection: { columns: { id: true } } },
-    })
+    .findFirst({ where: { id: member.orgId }, columns: { name: true, wakaName: true } })
     .then((row) => row ?? null);
-  const chatApps = teamChatApps(Boolean(team?.slackConnection));
   return [
     `${member.name} has opened web chat with you for the first time. They did not write this message and will not see it, so start the conversation yourself.`,
-    `In ${LANGUAGE_NAMES[member.locale]} and under 90 words, introduce yourself as ${team?.wakaName ?? "Waka"}, the ${team?.name ?? "team"} team's AI coworker, and greet them by name.`,
-    "Then list three or four concrete things you can do for the team, taken from the tools, skills and connections you actually have here, such as following the team's skills, working with team files, using connected apps and services, or researching on the web. Claim nothing you cannot do.",
-    chatApps.length ? `End with one line saying they can also chat with you in ${chatApps.map(chatAppName).join(" or ")} (see the Chat apps page).` : "",
-    "No headings and no closing question.",
-  ].filter(Boolean).join("\n");
+    `In ${LANGUAGE_NAMES[member.locale]} and under 60 words, greet them by name and introduce yourself as ${team?.wakaName ?? "Waka"}, the ${team?.name ?? "team"} team's AI coworker: they hand you a job in one sentence, and you do the work and bring back the result.`,
+    "Name three concrete jobs you can do for them right now, taken from the skills, tools and connections you actually have here, such as finding new customers, breaking down the ads a competitor is running, or comparing websites. Claim nothing you cannot do.",
+    "End by inviting them to try one of the suggestions shown below your message or to say what they need. No headings, no list, no closing question, and no mention of chat apps, connecting tools or scheduling.",
+    "",
+    "For their first two messages after this one only: if a message is just a greeting, or asks what you are, which model you run on or how to use you, answer it in one or two sentences, then call ask_question once, asking which job is closest to their work, with three options that are jobs you can do right now, worded as the request they would make. When they pick one, ask for at most one missing detail and then do the job. If their message already contains a job, do it without offering options.",
+  ].join("\n");
 }
 
 /**
