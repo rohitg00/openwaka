@@ -50,7 +50,7 @@ async function disconnectNextChatStream(page) {
   });
 }
 
-const INTRO = "Hi, I'm Waka, your team's AI coworker. I can research the web, work with team files and use connected apps. Link WhatsApp in Chat apps to chat from your phone.";
+const INTRO = "Hi, I'm Waka, your team's AI coworker. I can find new customers, break down the ads a competitor is running, or compare websites. Try a suggestion below, or tell me what you need.";
 
 test("web chat approves a scheduled task and shows its background result on the open page and after reload", async (t) => {
   const owner = await t.user("Web Schedule Owner");
@@ -616,7 +616,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     t.assert.equal(introRequests.length, 2);
     t.assert.ok(lastUserText(introRequests[1].prompt).includes("Web Chat Teammate") && lastUserText(introRequests[1].prompt).includes("English"));
     // The introduction stays on what Waka can do now, and tells the model how to answer a member who only says hello.
-    t.assert.ok(lastUserText(introRequests[1].prompt).includes("under 60 words"));
+    t.assert.ok(lastUserText(introRequests[1].prompt).includes("at most 45 words"));
     t.assert.ok(lastUserText(introRequests[1].prompt).includes("just a greeting") && lastUserText(introRequests[1].prompt).includes("ask_question"));
     t.assert.ok(!/WhatsApp|Telegram|Slack/.test(lastUserText(introRequests[1].prompt)));
     t.assert.ok(modelRequests.every((request) => !JSON.stringify(request.prompt).includes("[waka:intro]")));

@@ -406,8 +406,8 @@ async function introduction(member: WebMember) {
     .then((row) => row ?? null);
   return [
     `${member.name} has opened web chat with you for the first time. They did not write this message and will not see it, so start the conversation yourself.`,
-    `In ${LANGUAGE_NAMES[member.locale]} and under 60 words, greet them by name and introduce yourself as ${team?.wakaName ?? "Waka"}, the ${team?.name ?? "team"} team's AI coworker: they hand you a job in one sentence, and you do the work and bring back the result.`,
-    "Name three concrete jobs you can do for them right now, taken from the skills, tools and connections you actually have here, such as finding new customers, breaking down the ads a competitor is running, or comparing websites. Claim nothing you cannot do.",
+    `In ${LANGUAGE_NAMES[member.locale]} and at most 45 words in total, greet them by name and introduce yourself as ${team?.wakaName ?? "Waka"}, the ${team?.name ?? "team"} team's AI coworker: they hand you a job in one sentence, and you do the work and bring back the result.`,
+    "Name three concrete jobs you can do for them right now, each in a few words, taken from the skills, tools and connections you actually have here, such as finding new customers, breaking down the ads a competitor is running, or comparing websites. Claim nothing you cannot do.",
     "End by inviting them to try one of the suggestions shown below your message or to say what they need. No headings, no list, no closing question, and no mention of chat apps, connecting tools or scheduling.",
     "",
     "For their first two messages after this one only: if a message is just a greeting, or asks what you are, which model you run on or how to use you, answer it in one or two sentences, then call ask_question once, asking which job is closest to their work, with three options that are jobs you can do right now, worded as the request they would make. When they pick one, ask for at most one missing detail and then do the job. If their message already contains a job, do it without offering options.",
