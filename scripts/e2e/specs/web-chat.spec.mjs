@@ -114,6 +114,8 @@ test("web chat approves a scheduled task and shows its background result on the 
     const input = page.getByRole("textbox", { name: "Message Waka" });
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 60_000 });
+    // The introduction's text shows before its stream ends, and Enter does nothing until then.
+    await page.getByRole("button", { name: "Send" }).waitFor();
     await input.fill("Schedule the morning stock check");
     await input.press("Enter");
     await replies.filter({ hasText: `Schedule ${title}?` }).getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
