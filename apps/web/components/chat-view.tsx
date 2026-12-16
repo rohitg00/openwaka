@@ -427,11 +427,11 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                 }}
                 className="group flex flex-col gap-1 rounded-xl border border-border bg-card px-3.5 py-2.5 text-left transition-colors hover:border-foreground/35"
               >
-                <span className="flex w-full items-center justify-between gap-2 text-[13px] font-medium text-foreground">
-                  <span className="truncate">{card.title}</span>
-                  <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" aria-hidden />
+                <span className="flex w-full items-start justify-between gap-2 text-[13px] font-medium text-foreground">
+                  <span className="min-w-0">{card.title}</span>
+                  <ArrowUpRight className="mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" aria-hidden />
                 </span>
-                <span className="line-clamp-1 text-xs text-muted-foreground">{card.deliverable}</span>
+                <span className="text-xs text-muted-foreground">{card.deliverable}</span>
               </button>
             ))}
           </div>
