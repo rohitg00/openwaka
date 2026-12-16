@@ -269,15 +269,24 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const replySettled = hasUserTurn && !busy && !waiting && lastVisible?.role === "assistant" && !activePromptId &&
     !(openSignIn && !openSignIn.settled);
   // A task approved in this chat is saved by the turn, so reread the tasks when a reply ends while none is known.
-  const wasBusy = React.useRef(false);
-  const userTurns = visible.filter((message) => message.role === "user").length;
+  // A reply cut off by a lost connection ends when the history check settles it, not when the stream stops.
+  const replying = busy || interrupted.length > 0;
+  const wasReplying = React.useRef(false);
   React.useEffect(() => {
-    if (wasBusy.current && !busy) {
-      if (tasksKnown && !hasTasks) reloadWorkbench();
-      if (userTurns === 1 && lastVisible?.role === "assistant") captureChatEvent({ event: "waka_first_reply_received" });
-    }
-    wasBusy.current = busy;
+    if (wasReplying.current && !replying && tasksKnown && !hasTasks) reloadWorkbench();
+    wasReplying.current = replying;
   });
+  // Recorded once, for a conversation whose first message was sent on this page.
+  const firstReplyRecorded = React.useRef(
+    initialMessages.some((message) => message.role === "user" && !message.parts.some(isIntro)),
+  );
+  const userTurns = visible.filter((message) => message.role === "user").length;
+  const firstReplyReceived = userTurns === 1 && !replying && lastVisible?.role === "assistant";
+  React.useEffect(() => {
+    if (!firstReplyReceived || firstReplyRecorded.current) return;
+    firstReplyRecorded.current = true;
+    captureChatEvent({ event: "waka_first_reply_received" });
+  }, [firstReplyReceived]);
   /** The starter card whose command is in the composer, so a sent message can say it began from one. */
   const starterSkill = React.useRef<string | null>(null);
   const askedIntro = React.useRef(false);
