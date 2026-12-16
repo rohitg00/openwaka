@@ -32,7 +32,6 @@ Mail is sent from `Waka <noreply@{domain}>`. Every email has a plain-text part a
 - Billing emails to admins (failed renewals, top-up invoices, "ask an admin for credits", payments received) go out, to admins whose email is verified. See [billing.md](billing.md#emails).
 - Account and team notices go out from [`notification-emails.ts`](../apps/web/lib/notification-emails.ts), each in the recipient's saved language (the requesting page's language for a new account), skipping placeholder addresses. Sending is best effort: a failure is logged and never blocks the action. The notices are:
   - a welcome email when an account is created;
-  - to the previous address when the account's email changes;
   - to the account's address after the account is deleted, and to every member (with a different line for the deleter) after a team is deleted;
   - to a member removed by someone else, and to a member whose role changes between admin and member;
   - to the inviter when an invitation is accepted, and to the team's admins (up to five earliest verified) when someone joins by invite link;

@@ -601,6 +601,13 @@ it("turns off automatic top-ups after a decline and emails each verified admin i
 it("clears automatic top-ups on a signed subscription deletion event", async (t) => {
   t.mock.method(getStripeConnection()!.stripe.subscriptions, "list", async function* () {});
   const org = await team();
+  const admin = await memberOf(org.organizationId, "admin");
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, admin));
+  const subjects: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    subjects.push(JSON.parse(String(init.body)).subject);
+    return Response.json({ id: "email" });
+  });
   await configure(org.organizationId);
   const expiry = new Date(Date.now() + 86_400_000);
   await Promise.all([
@@ -616,6 +623,12 @@ it("clears automatic top-ups on a signed subscription deletion event", async (t)
   assert.equal(response.status, 200, await response.text());
   assert.equal(await readAutoTopUpSettings(org.organizationId, await getAutoTopUpPacks("usd")), null);
   assert.equal(await readCreditBalance(org.organizationId), BigInt(70));
+  // Stripe can deliver the event again; admins hear about the end once.
+  const again = await webhook(getStripeConnection()!.stripe, "customer.subscription.deleted", {
+    id: org.subscriptionId, customer: org.customerId, status: "canceled", items: { data: [] },
+  });
+  assert.equal(again.status, 200, await again.text());
+  assert.deepEqual(subjects, ["Your Waka plan has ended"]);
 });
 
 it("rejects automatic card settings for Pix and sends one reminder while its invoice is open", async (t) => {

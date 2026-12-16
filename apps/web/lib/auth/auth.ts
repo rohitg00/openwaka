@@ -1,3 +1,4 @@
+import { queueAfterTransactionHook } from "@better-auth/core/context";
 import { databaseSecret, db, isIanaTimeZone, tables, whereSql } from "@waka/db";
 
 import { and, eq, gt, inArray, lte } from "drizzle-orm";
@@ -31,7 +32,7 @@ import { emailSenderFromEnv, hasResendKey } from "../email";
 import { emailLocale, isLocale, requestLocale } from "../locale";
 import { normalizeTeamPatch } from "../team-settings";
 import { captureConversion } from "../analytics/server";
-import { sendNotice } from "../notification-emails";
+import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { isPublicMetaPixelRegistration, META_PIXEL_REGISTRATION_COOKIE, metaPixelId } from "../analytics/meta-pixel";
 
 /** Accept only these two organization roles. Reject Better Auth's built-in owner role and comma-separated role lists. */
@@ -298,14 +299,6 @@ function buildAuth(passwordSignIn: boolean) {
             }
           },
         },
-        update: {
-          // Tell the previous address when a signed-in user's email changes. Placeholder addresses get nothing.
-          after: async (user, ctx) => {
-            const previous = ctx?.context.session?.user;
-            if (!previous?.email || previous.email.toLowerCase() === user.email.toLowerCase()) return;
-            await sendNotice({ email: previous.email, locale: (previous as { locale?: unknown }).locale }, { kind: "email_changed", newEmail: user.email });
-          },
-        },
       },
       session: {
         create: {
@@ -327,7 +320,11 @@ function buildAuth(passwordSignIn: boolean) {
           return;
         }
         if (ctx.path === "/organization/remove-member") {
-          await notifyRemovedMember(ctx.context.session?.user.id, result);
+          await bestEffortNotice(async () => {
+            // The endpoint's own session is not visible to this hook.
+            const session = await getSessionFromCtx(ctx);
+            await notifyRemovedMember(session?.user.id, result);
+          });
           return;
         }
         if (ctx.path === "/organization/get-invitation") {
@@ -447,12 +444,15 @@ function buildAuth(passwordSignIn: boolean) {
           },
           afterAcceptInvitation: async ({ invitation, user, organization }) => {
             captureConversion("waka_invite_accepted", user.id, undefined, { org_id: organization.id, method: "email" });
-            const inviter = await db.query.user
-              .findFirst({ where: { id: invitation.inviterId }, columns: { email: true, locale: true } })
-              .then((row) => row ?? null);
-            if (inviter && inviter.email.toLowerCase() !== user.email.toLowerCase()) {
-              await sendNotice(inviter, { kind: "invite_accepted", team: organization.name, member: user.name.trim() || user.email });
-            }
+            // After commit: no open transaction waits for the mail service, and a rollback emails nobody.
+            await queueAfterTransactionHook(() => bestEffortNotice(async () => {
+              const inviter = await db.query.user
+                .findFirst({ where: { id: invitation.inviterId }, columns: { email: true, locale: true } })
+                .then((row) => row ?? null);
+              if (inviter && inviter.email.toLowerCase() !== user.email.toLowerCase()) {
+                await sendNotice(inviter, { kind: "invite_accepted", team: organization.name, member: user.name.trim() || user.email });
+              }
+            }));
           },
           beforeUpdateMemberRole: async ({ newRole, user }) => {
             assertOrgRole(newRole);
@@ -463,7 +463,8 @@ function buildAuth(passwordSignIn: boolean) {
           afterUpdateMemberRole: async ({ member, previousRole, user, organization }) => {
             const role = isOrgAdminRole(member.role) ? "admin" : "member";
             if (role !== (isOrgAdminRole(previousRole) ? "admin" : "member")) {
-              await sendNotice({ email: user.email, locale: (user as { locale?: unknown }).locale }, { kind: "role_changed", team: organization.name, role });
+              await queueAfterTransactionHook(() => bestEffortNotice(() =>
+                sendNotice({ email: user.email, locale: (user as { locale?: unknown }).locale }, { kind: "role_changed", team: organization.name, role })));
             }
             if (isOrgAdminRole(previousRole) && !isOrgAdminRole(member.role)) {
               await cancelPendingInvitations(currentAuthTransaction(), {

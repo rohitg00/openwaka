@@ -95,7 +95,7 @@ export function renderEmailHtml(input: EmailLayoutInput): string {
     const url = h(input.action.url);
     blocks.push(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 18px"><tr><td bgcolor="${C.blue}" style="border-radius:8px"><a href="${url}" style="display:inline-block;padding:12px 22px;font-family:${SANS};font-size:15px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px">${h(input.action.label)}</a></td></tr></table>`);
     if (input.showLink) {
-      blocks.push(`<p style="margin:0 0 14px;font-family:${SANS};font-size:13px;line-height:1.55;color:${C.muted};word-break:break-all">${h(copy.openLink)}<br><a href="${url}" style="color:${C.blue}">${url}</a></p>`);
+      blocks.push(`<p style="margin:0 0 14px;font-family:${SANS};font-size:13px;line-height:1.55;color:${C.muted}">${h(copy.openLink)}<br><a href="${url}" style="color:${C.blue};word-break:break-all">${url}</a></p>`);
     }
   }
   if (input.note) {

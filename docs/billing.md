@@ -143,8 +143,8 @@ When email is configured ([auth-and-teams.md](auth-and-teams.md#what-changes-whe
 The same admins also get:
 
 - **Payment received** when credits arrive: a paid plan grant (including a promoted grace grant and a paid Pix upgrade) or a paid top-up. Only the handler that writes the grant sends it, so a payment response racing `invoice.paid`, or a repeated delivery, sends one email.
-- **Unpaid renewal reminder** about a day before the 7-day grace period ends. The daily [`billing-reminders`](../apps/web/agent/schedules/billing-reminders.ts) schedule (09:00 UTC) picks grace grants that expire 24 to 48 hours later, so each team is reminded once.
-- **Subscription ended** when a subscription ends without a replacement.
+- **Unpaid renewal reminder** about a day before the 7-day grace period ends. The daily [`billing-reminders`](../apps/web/agent/schedules/billing-reminders.ts) schedule (09:00 UTC) picks grace grants that expire 24 to 48 hours after that day's 09:00 UTC, so each team is reminded once even when a run starts late. A day without a run sends no reminder for its window.
+- **Subscription ended** when a subscription ends without a replacement, once per subscription even when Stripe repeats the event.
 
 ## Environment variables
 

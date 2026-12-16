@@ -1,4 +1,6 @@
 import { db } from "@waka/db";
+// The .js entry also loads in the Eve agent (Node ESM needs the extension).
+import { after } from "next/server.js";
 
 import { appBaseURL } from "./auth/origin";
 import { isPlaceholderEmail } from "./auth/placeholder-email";
@@ -12,7 +14,6 @@ import { emailLocale, localeTag, type Locale } from "./locale";
  */
 export type Notice =
   | { kind: "welcome" }
-  | { kind: "email_changed"; newEmail: string }
   | { kind: "account_deleted" }
   | { kind: "team_deleted"; team: string; byYou: boolean }
   | { kind: "removed_from_team"; team: string }
@@ -59,12 +60,6 @@ function en(notice: Notice): Content {
         "You can also reach Waka from Slack, WhatsApp or Telegram, and ask it to run a task on a schedule.",
       ],
       action: { label: "Open Waka", path: "/chat" }, reason: "You received this because you created a Waka account.",
-    };
-    case "email_changed": return {
-      subject: "Your Waka email address was changed", title: ["Your email address ", { accent: "was changed" }],
-      paragraphs: [`Your Waka account now signs in with ${notice.newEmail}. This address no longer works for sign-in.`],
-      note: "If you did not make this change, sign in with the new address if you can, or contact your team admin right away.",
-      reason: account,
     };
     case "account_deleted": return {
       subject: "Your Waka account was deleted", title: ["Your account ", { accent: "was deleted" }],
@@ -123,7 +118,7 @@ function en(notice: Notice): Content {
       action: { label: "View billing", path: "/billing" }, reason: admin(notice.team),
     };
     case "task_failed": return {
-      subject: `Your scheduled task “${notice.task}” could not run`, title: [{ accent: notice.task }, " could not run"],
+      subject: `Your scheduled task “${notice.task}” did not finish`, title: [{ accent: notice.task }, " did not finish"],
       paragraphs: [notice.detail],
       action: { label: "Open scheduled tasks", path: "/reminders" }, reason: "You received this because you created this scheduled task.",
     };
@@ -147,12 +142,6 @@ function zh(notice: Notice): Content {
         "你也可以在 Slack、WhatsApp 或 Telegram 里找 Waka，还可以让它按计划定时执行任务。",
       ],
       action: { label: "打开 Waka", path: "/chat" }, reason: "你收到这封邮件，是因为你注册了 Waka 账号。",
-    };
-    case "email_changed": return {
-      subject: "你的 Waka 邮箱已更换", title: ["你的邮箱", { accent: "已更换" }],
-      paragraphs: [`你的 Waka 账号现在使用 ${notice.newEmail} 登录，这个邮箱已不能再用于登录。`],
-      note: "如果不是你本人操作，请尽快用新邮箱登录，或联系团队管理员。",
-      reason: account,
     };
     case "account_deleted": return {
       subject: "你的 Waka 账号已删除", title: ["你的账号", { accent: "已删除" }],
@@ -211,7 +200,7 @@ function zh(notice: Notice): Content {
       action: { label: "查看积分", path: "/billing" }, reason: admin(notice.team),
     };
     case "task_failed": return {
-      subject: `你的定时任务「${notice.task}」未能运行`, title: [{ accent: `「${notice.task}」` }, "未能运行"],
+      subject: `你的定时任务「${notice.task}」未能完成`, title: [{ accent: `「${notice.task}」` }, "未能完成"],
       paragraphs: [notice.detail],
       action: { label: "查看定时任务", path: "/reminders" }, reason: "你收到这封邮件，是因为这个定时任务是你创建的。",
     };
@@ -235,12 +224,6 @@ function pt(notice: Notice): Content {
         "Você também pode falar com a Waka no Slack, WhatsApp ou Telegram e pedir que ela execute tarefas agendadas.",
       ],
       action: { label: "Abrir a Waka", path: "/chat" }, reason: "Você recebeu este e-mail porque criou uma conta Waka.",
-    };
-    case "email_changed": return {
-      subject: "Seu e-mail da Waka foi alterado", title: ["Seu e-mail ", { accent: "foi alterado" }],
-      paragraphs: [`Sua conta Waka agora entra com ${notice.newEmail}. Este endereço não serve mais para entrar.`],
-      note: "Se não foi você, entre com o novo endereço se puder ou fale com o administrador da equipe imediatamente.",
-      reason: account,
     };
     case "account_deleted": return {
       subject: "Sua conta Waka foi excluída", title: ["Sua conta ", { accent: "foi excluída" }],
@@ -299,7 +282,7 @@ function pt(notice: Notice): Content {
       action: { label: "Ver cobrança", path: "/billing" }, reason: admin(notice.team),
     };
     case "task_failed": return {
-      subject: `Sua tarefa agendada “${notice.task}” não pôde ser executada`, title: [{ accent: notice.task }, " não pôde ser executada"],
+      subject: `Sua tarefa agendada “${notice.task}” não foi concluída`, title: [{ accent: notice.task }, " não foi concluída"],
       paragraphs: [notice.detail],
       action: { label: "Abrir tarefas agendadas", path: "/reminders" }, reason: "Você recebeu este e-mail porque criou esta tarefa agendada.",
     };
@@ -323,12 +306,6 @@ function de(notice: Notice): Content {
         "Sie erreichen Waka auch über Slack, WhatsApp oder Telegram und können Aufgaben nach Zeitplan ausführen lassen.",
       ],
       action: { label: "Waka öffnen", path: "/chat" }, reason: "Sie erhalten diese E-Mail, weil Sie ein Waka-Konto erstellt haben.",
-    };
-    case "email_changed": return {
-      subject: "Ihre Waka-E-Mail-Adresse wurde geändert", title: ["Ihre E-Mail-Adresse ", { accent: "wurde geändert" }],
-      paragraphs: [`Ihr Waka-Konto meldet sich jetzt mit ${notice.newEmail} an. Diese Adresse funktioniert nicht mehr für die Anmeldung.`],
-      note: "Wenn Sie diese Änderung nicht vorgenommen haben, melden Sie sich nach Möglichkeit mit der neuen Adresse an oder wenden Sie sich sofort an Ihren Team-Admin.",
-      reason: account,
     };
     case "account_deleted": return {
       subject: "Ihr Waka-Konto wurde gelöscht", title: ["Ihr Konto ", { accent: "wurde gelöscht" }],
@@ -387,7 +364,7 @@ function de(notice: Notice): Content {
       action: { label: "Abrechnung ansehen", path: "/billing" }, reason: admin(notice.team),
     };
     case "task_failed": return {
-      subject: `Ihre geplante Aufgabe „${notice.task}“ konnte nicht ausgeführt werden`, title: [{ accent: notice.task }, " konnte nicht ausgeführt werden"],
+      subject: `Ihre geplante Aufgabe „${notice.task}“ wurde nicht abgeschlossen`, title: [{ accent: notice.task }, " wurde nicht abgeschlossen"],
       paragraphs: [notice.detail],
       action: { label: "Geplante Aufgaben öffnen", path: "/reminders" }, reason: "Sie erhalten diese E-Mail, weil Sie diese geplante Aufgabe erstellt haben.",
     };
@@ -430,11 +407,21 @@ export type NoticeRecipient = { email: string; locale?: unknown };
 
 /**
  * Send one notice to each recipient in their saved language, one at a time. Placeholder addresses are skipped.
- * Failures are logged by kind only, never with the address.
+ * Failures are logged by kind only, never with the address. In a Next.js request the emails go out after the response, so
+ * a slow mail service never delays the action; the Eve agent and scripts wait for them.
  */
 export async function sendNotice(recipients: NoticeRecipient | NoticeRecipient[], notice: Notice | ((locale: Locale) => Notice), sender?: EmailSender | null) {
   const list = (Array.isArray(recipients) ? recipients : [recipients]).filter((r) => r.email && !isPlaceholderEmail(r.email));
   if (!list.length) return;
+  const deliver = () => deliverNotice(list, notice, sender);
+  try {
+    after(deliver);
+  } catch {
+    await deliver();
+  }
+}
+
+async function deliverNotice(list: NoticeRecipient[], notice: Notice | ((locale: Locale) => Notice), sender?: EmailSender | null) {
   const send = sender === undefined ? await emailSenderFromEnv() : sender;
   if (!send) return;
   const kind = typeof notice === "function" ? notice("en").kind : notice.kind;
@@ -472,6 +459,15 @@ export async function teamAdminRecipients(organizationId: string) {
     .slice(0, MAX_ADMIN_RECIPIENTS)
     .map(({ user }) => user);
   return { name: org.name, recipients };
+}
+
+/** Run a notice's lookup and send. The action already happened, so a failed lookup is logged and never reaches the caller. */
+export async function bestEffortNotice(send: () => Promise<void>) {
+  try {
+    await send();
+  } catch {
+    console.warn("[email] Could not prepare a notice");
+  }
 }
 
 /** Email a team's admins. Errors, including the lookup, are swallowed. */

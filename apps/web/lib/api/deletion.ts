@@ -895,9 +895,9 @@ export async function deleteOrganizationForAdmin(input: {
       .findMany({ where: { organizationId: input.orgId }, columns: { userId: true }, with: { user: { columns: { email: true, locale: true } } } });
     await executeOrganizationDeletion(input.orgId);
     const team = membership.organization.name;
-    for (const member of members) {
-      await sendNotice(member.user, { kind: "team_deleted", team, byYou: member.userId === input.session.userId });
-    }
+    const isDeleter = (member: { userId: string }) => member.userId === input.session.userId;
+    await sendNotice(members.filter(isDeleter).map(({ user }) => user), { kind: "team_deleted", team, byYou: true });
+    await sendNotice(members.filter((member) => !isDeleter(member)).map(({ user }) => user), { kind: "team_deleted", team, byYou: false });
     return { ok: true, deletedOrgId: membership.organization.id, deletedOrgName: membership.organization.name };
   });
 

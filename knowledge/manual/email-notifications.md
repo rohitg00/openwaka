@@ -19,7 +19,7 @@ Emails to you:
 
 - Sign-in codes and secondary verification codes.
 - A welcome email when you create an account.
-- A notice to your previous address when your account's email changes, and a confirmation after your account is deleted.
+- A confirmation after your account is deleted.
 - An invitation when an admin invites you to a team.
 - When an admin removes you from a team, when your role changes between Admin and Member, or when a team you belong to is deleted.
 - When someone accepts an invitation you sent.

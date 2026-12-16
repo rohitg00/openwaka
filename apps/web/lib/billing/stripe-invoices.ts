@@ -257,6 +257,24 @@ export async function grantPaidSubscriptionInvoice(stripe: Stripe, invoice: Stri
   await handleSubscriptionInvoice(stripe, invoice, "invoice.paid", invoice.created);
 }
 
+/** True for the first caller per subscription. The record outlives Stripe's three days of retries. */
+async function claimEndedNotice(subscriptionId: string): Promise<boolean> {
+  const prefix = "openwaka:subscription-ended";
+  try {
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${prefix} AND expires_at <= now()`);
+    const rows = await db.execute<{ cache_key: string }>(sql`
+      INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+      VALUES (${prefix}, ${subscriptionId}, '1', now() + interval '30 days')
+      ON CONFLICT (key_prefix, cache_key) DO NOTHING
+      RETURNING cache_key
+    `, "objects");
+    return rows.length === 1;
+  } catch {
+    console.warn("[billing] Could not record the subscription end notice", subscriptionId);
+    return false;
+  }
+}
+
 export async function endSubscription(stripe: Stripe, subscription: Stripe.Subscription, eventCreated: number) {
   const stripeCustomerId = stripeId(subscription.customer);
   if (!stripeCustomerId) return;
@@ -317,13 +335,14 @@ export async function endSubscription(stripe: Stripe, subscription: Stripe.Subsc
     console.warn("[billing] Could not list open invoices after subscription end", subscription.id);
   }
   for (const invoiceId of openInvoiceIds) await tryVoidInvoice(stripe, invoiceId);
-  if (ended) await notifyTeamAdmins(org.id, (team) => ({ kind: "subscription_ended", team }));
 
   if (subscription.currency === "brl") {
     await voidPixUpgrades(stripe, stripeCustomerId, (invoice) => invoice.metadata?.subscriptionId === subscription.id)
       .catch(() => console.warn("[billing] Could not list Pix upgrade invoices after subscription end", subscription.id));
   }
   for (const id of purchasesToVoid) await stripe.invoices.voidInvoice(id, {}, stripeRequest);
+  // Last, after every step whose failure makes Stripe retry the event, and once per subscription for repeated events.
+  if (ended && await claimEndedNotice(subscription.id)) await notifyTeamAdmins(org.id, (team) => ({ kind: "subscription_ended", team }));
 }
 
 type ReclaimCreditsResult =

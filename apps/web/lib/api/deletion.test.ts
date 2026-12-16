@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, it } from "node:test";
+import type { TestContext } from "node:test";
 import { db, eveMemoryObjectKey, tables, webThreadId, withDeletionLock } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore } from "@waka/db/testing";
 import { hashPassword } from "better-auth/crypto";
@@ -85,6 +86,20 @@ function extractSixDigitCode(text: string): string {
   return match[1];
 }
 
+/** Record the notice emails sent through Resend, as "subject -> address" lines. */
+function captureNotices(t: TestContext): string[] {
+  const sent: string[] = [];
+  t.mock.property(process, "env", { ...process.env, RESEND_API_KEY: "re_test", RESEND_EMAIL_DOMAIN: "example.test" });
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url) !== "https://api.resend.com/emails") return realFetch(url, init);
+    const body = JSON.parse(String(init?.body));
+    sent.push(`${body.subject} -> ${body.to[0]}`);
+    return Response.json({ id: "email" });
+  });
+  return sent;
+}
+
 describe("self-service account and team deletion", () => {
   it("matches Eve's defaultNamespace for memory key computation across all 4 slots", async () => {
     const { createMemoryScope } = await import("eve/memory").then(async () => {
@@ -100,7 +115,7 @@ describe("self-service account and team deletion", () => {
     }
   });
 
-  it("1. solo account deletion deletes user, solo org, storage, Eve memory, and invalidates sessions", async () => {
+  it("1. solo account deletion deletes user, solo org, storage, Eve memory, and invalidates sessions", async (t) => {
     const orgId = await seedOrg("Solo Workspace");
     const email = `solo-${randomUUID().slice(0, 8)}@example.test`;
     const userId = await seedUser(email, "Solo User");
@@ -146,6 +161,7 @@ describe("self-service account and team deletion", () => {
     assert.equal(sentEmails.length, 1);
     const code = extractSixDigitCode(sentEmails[0]!.text);
 
+    const notices = captureNotices(t);
     const delRes = await deleteMe(req("http://localhost/api/me", "solo", "DELETE", {
       code,
       acknowledgeOrgsToDelete: [orgId],
@@ -154,6 +170,7 @@ describe("self-service account and team deletion", () => {
     const delBody = await delRes.json();
     assert.equal(delBody.ok, true);
     assert.deepEqual(delBody.deletedOrgIds, [orgId]);
+    assert.deepEqual(notices, [`Your Waka account was deleted -> ${email}`]);
 
     assert.equal(await db.$count(tables.user, eq(tables.user.id, userId)), 0);
     assert.equal(await db.$count(tables.session, eq(tables.session.userId, userId)), 0);
@@ -398,7 +415,7 @@ describe("self-service account and team deletion", () => {
     assert.equal(await db.$count(tables.organization, eq(tables.organization.id, orgId)), 0);
   });
 
-  it("5 & 8. admin team deletion runs external cleanup (Slack, OOMOL, chat_state, S3, memory) while regular members get 403", async () => {
+  it("5 & 8. admin team deletion runs external cleanup (Slack, OOMOL, chat_state, S3, memory) while regular members get 403", async (t) => {
     const orgId = await seedOrg("Acme Corp");
     const adminId = await seedUser(`acme-admin-${randomUUID().slice(0, 8)}@example.test`, "Admin");
     const memberIdUser = await seedUser(`acme-mem-${randomUUID().slice(0, 8)}@example.test`, "Member");
@@ -486,11 +503,15 @@ describe("self-service account and team deletion", () => {
     assert.equal(codeRes.status, 200);
     const code = extractSixDigitCode(sentEmails[0]!.text);
 
+    const people = await db.query.user.findMany({ where: { id: { in: [adminId, memberIdUser] } }, columns: { id: true, email: true } });
+    const address = (id: string) => people.find((person) => person.id === id)!.email;
+    const notices = captureNotices(t);
     const okRes = await deleteOrg(
       req(`http://localhost/api/orgs/${orgId}`, "admin", "DELETE", { confirmName: "Acme Corp", code }),
       { params: Promise.resolve({ orgId }) },
     );
     assert.equal(okRes.status, 200);
+    assert.deepEqual(notices, [adminId, memberIdUser].map((id) => `The team Acme Corp was deleted -> ${address(id)}`));
     assert.deepEqual(uninstalled, ["sealed_acme_tok"]);
     assert.deepEqual(revoked, ["ca_acme_gh"]);
     assert.equal(await db.$count(tables.organization, eq(tables.organization.id, orgId)), 0);

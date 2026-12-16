@@ -2,7 +2,7 @@
 id: email-notifications
 title: E-Mails von Waka
 summary: Welche E-Mails Waka sendet (Anmeldecodes, Einladungen, Team- und Kontoänderungen, Abrechnung, geplante Aufgaben, abgelaufene Konten), wer sie erhält und in welcher Sprache.
-source: a2dfae9335bc
+source: 59f106e70d34
 ---
 
 ## Überblick
@@ -13,7 +13,7 @@ E-Mails an Sie:
 
 - Anmeldecodes und Codes für die zusätzliche Bestätigung.
 - Eine Willkommens-E-Mail, wenn Sie ein Konto erstellen.
-- Einen Hinweis an Ihre bisherige Adresse, wenn sich die E-Mail-Adresse Ihres Kontos ändert, und eine Bestätigung, nachdem Ihr Konto gelöscht wurde.
+- Eine Bestätigung, nachdem Ihr Konto gelöscht wurde.
 - Eine Einladung, wenn ein Admin Sie in ein Team einlädt.
 - Wenn ein Admin Sie aus einem Team entfernt, wenn Ihre Rolle zwischen Admin und Mitglied wechselt oder wenn ein Team gelöscht wird, dem Sie angehören.
 - Wenn jemand eine Einladung annimmt, die Sie gesendet haben.

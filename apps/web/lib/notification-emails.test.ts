@@ -8,11 +8,10 @@ import { resultSummary } from "../agent/lib/web-scheduled";
 import type { EmailMessage } from "./email";
 import { remindUnpaidRenewals } from "./billing/grace-reminders";
 import { LOCALES } from "./locale";
-import { noticeEmail, sendNotice, type Notice } from "./notification-emails";
+import { noticeEmail, notifyConnectorExpired, notifyTeamAdmins, sendNotice, type Notice } from "./notification-emails";
 
 const NOTICES: Notice[] = [
   { kind: "welcome" },
-  { kind: "email_changed", newEmail: "new<x>@example.org" },
   { kind: "account_deleted" },
   { kind: "team_deleted", team: "Tea <Co>", byYou: true },
   { kind: "team_deleted", team: "Tea <Co>", byYou: false },
@@ -36,7 +35,7 @@ describe("notice emails", () => {
         const message = noticeEmail("a@example.org", locale, notice, "https://waka.example");
         assert.ok(message.subject.trim(), `${locale} ${notice.kind} subject`);
         assert.ok(message.text.trim(), `${locale} ${notice.kind} text`);
-        assert.doesNotMatch(message.html, /<Co>|<b>|<x>|<check>|<inbox>/, `${locale} ${notice.kind} escapes`);
+        assert.doesNotMatch(message.html, /<Co>|<b>|<check>|<inbox>/, `${locale} ${notice.kind} escapes`);
         if (locale === "en") assert.doesNotMatch(`${message.subject}${message.text}${message.html}`, /[一-鿿]/);
         if (locale !== "en") assert.doesNotMatch(`${message.subject}${message.text}${message.html}`, /You received|your AI coworker/);
       }
@@ -78,9 +77,49 @@ describe("notice emails", () => {
 describe("result summary", () => {
   it("removes Markdown marks and cuts long results at a word", () => {
     assert.equal(resultSummary("## Low stock\n\n- **Canvas** 38: 4 left\n- [Loafer](https://x.example) 40: `2` left"), "Low stock\n\nCanvas 38: 4 left\nLoafer 40: 2 left");
+    assert.equal(resultSummary("*Done*: see _notes_ in sales_report_final.csv, 3 * 4 * 5"), "Done: see notes in sales_report_final.csv, 3 * 4 * 5");
+    assert.equal(resultSummary("```\nonly code\n```"), "");
+    assert.doesNotMatch(resultSummary(`${"x".repeat(399)}😀 tail`), /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
     const long = resultSummary(`${"word ".repeat(200)}end`);
     assert.ok(long.length <= 401);
     assert.match(long, /word…$/);
+  });
+});
+
+describe("notice recipients", () => {
+  it("tells a private account's owner, and a team's verified admins for a team account or a new member", async (t) => {
+    t.mock.property(process, "env", { ...process.env, RESEND_API_KEY: "re_test", RESEND_EMAIL_DOMAIN: "example.test" });
+    const sent: string[] = [];
+    t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      sent.push(`${body.subject} -> ${body.to[0]}`);
+      return Response.json({ id: "email" });
+    });
+    const organizationId = randomUUID();
+    await db.insert(tables.organization).values({ id: organizationId, name: "Tea", slug: organizationId });
+    const people: Record<string, { userId: string; memberId: string; email: string }> = {};
+    for (const [name, role, emailVerified] of [["admin", "admin", true], ["unverified", "admin", false], ["owner", "member", true]] as const) {
+      const person = { userId: randomUUID(), memberId: randomUUID(), email: `${name}-${randomUUID()}@example.org` };
+      people[name] = person;
+      await db.insert(tables.user).values({ id: person.userId, name, email: person.email, emailVerified, locale: "en" });
+      await db.insert(tables.member).values({ id: person.memberId, organizationId, userId: person.userId, role });
+    }
+    t.after(async () => {
+      await db.delete(tables.organization).where(inArray(tables.organization.id, [organizationId]));
+      await db.delete(tables.user).where(inArray(tables.user.id, Object.values(people).map(({ userId }) => userId)));
+    });
+    const connect = async (ownerMemberId: string | null) => requireRow((await db.insert(tables.connection).values({
+      organizationId, provider: "gmail", accountLabel: ownerMemberId ? "Work" : "Team", status: "expired", connectedByUserId: people.owner!.userId,
+      connectedAccountId: randomUUID(), remoteProjectId: "p", providerConfigId: "c", remoteUserId: organizationId, ownerMemberId,
+    }).returning())[0]).id;
+    await notifyConnectorExpired(await connect(people.owner!.memberId));
+    await notifyConnectorExpired(await connect(null));
+    await notifyTeamAdmins(organizationId, (team) => ({ kind: "joined_by_link", team, member: "Bo" }));
+    assert.deepEqual(sent, [
+      `Reconnect Gmail in Waka -> ${people.owner!.email}`,
+      `Reconnect Gmail in Waka -> ${people.admin!.email}`,
+      `Bo joined Tea -> ${people.admin!.email}`,
+    ]);
   });
 });
 
@@ -126,6 +165,11 @@ describe("unpaid renewal reminders", () => {
       return Response.json({ id: "email" });
     });
     assert.equal(await remindUnpaidRenewals(now), 1);
+    assert.deepEqual(subjects, [[due, "Your Waka plan payment is still due"]]);
+    // A run that starts a few minutes late covers the same window, so the next day's run does not repeat it.
+    subjects.length = 0;
+    await make("On the edge", 48.05);
+    assert.equal(await remindUnpaidRenewals(new Date("2026-12-16T09:05:00Z")), 1);
     assert.deepEqual(subjects, [[due, "Your Waka plan payment is still due"]]);
   });
 });

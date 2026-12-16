@@ -51,14 +51,17 @@ export function resultSummary(markdown: string): string {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/^[ \t]{0,3}(#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+\.[ \t]+)/gm, "")
-    .replace(/(\*\*|__|\*|_|`|~~)/g, "")
+    .replace(/\*\*|~~|`/g, "")
+    // Only paired emphasis marks: file_name_v2.csv and 3 * 4 stay as written.
+    .replace(/(^|[^\p{L}\p{N}_])(__?)(?=\S)([^\n]+?)(?<=\S)\2(?![\p{L}\p{N}_])/gu, "$1$3")
+    .replace(/(^|[^\p{L}\p{N}*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\p{L}\p{N}*])/gu, "$1$2")
     .replace(/^[ \t]*\|?[-:| ]+\|?[ \t]*$/gm, "")
     .replace(/\|/g, " ")
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   if (plain.length <= SUMMARY_CHARS) return plain;
-  const cut = plain.slice(0, SUMMARY_CHARS);
+  const cut = plain.slice(0, SUMMARY_CHARS).replace(/[\uD800-\uDBFF]$/, "");
   const space = cut.lastIndexOf(" ");
   return `${(space > SUMMARY_CHARS * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
@@ -103,9 +106,9 @@ export async function settleWebScheduledRun(
   const notifyFailure = (reason: string) => failScheduledRun(segmentId, reason, async (text) => {
     const { segment, user } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId);
     const task = scheduledTriggerOf(readParts(segment.turn.parts))?.title.replace(/\s+/g, " ");
+    await append({ id: segmentId, threadId, text });
     // Web chat is only seen when opened, so the creator also gets the failure by email.
     if (task) await sendNotice(user, { kind: "task_failed", task, detail: text });
-    await append({ id: segmentId, threadId, text });
   });
   if (error) {
     await notifyFailure(error);
@@ -145,16 +148,17 @@ export async function settleWebScheduledRun(
     const send = await emailSenderFromEnv();
     if (!send) return;
     const url = new URL("/chat", authBaseURL()).href;
+    const summary = resultSummary(text);
     await send({
       to: notice.to,
       subject: notice.subject,
-      text: `${notice.subject}\n\n${resultSummary(text)}\n\n${notice.link}: ${url}`,
+      text: [notice.subject, summary, `${notice.link}: ${url}`].filter(Boolean).join("\n\n"),
       html: renderEmailHtml({
         locale: notice.locale,
         subject: notice.subject,
         title: COPY[notice.locale].title(notice.title),
         paragraphs: [],
-        quote: { label: COPY[notice.locale].summary, text: resultSummary(text) },
+        quote: summary ? { label: COPY[notice.locale].summary, text: summary } : undefined,
         action: { label: notice.link, url },
         reason: COPY[notice.locale].reason,
       }),
