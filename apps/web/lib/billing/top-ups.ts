@@ -12,7 +12,9 @@ const autoTopUpFields = {
 } as const;
 type AutoTopUpFields = Pick<typeof tables.organization.$inferSelect, keyof typeof autoTopUpFields>;
 export type AutoTopUpSettings = { amountMicros: bigint; thresholdMicros: bigint; periodLimitMicros: bigint };
-export type TopUpResult = { status: "paid"; limitLevel?: 80 | 100 } | { status: "requires_action"; url: string };
+export type TopUpResult = { status: "paid"; limitLevel?: 80 | 100; credited?: bigint } | { status: "requires_action"; url: string };
+/** A top-up grant this call wrote. Only its writer announces it, so a raced or repeated invoice.paid sends nothing. */
+type TopUpGrant = { organizationId: string; credited: bigint; limitLevel?: 80 | 100 };
 
 export const teamBillingTransaction = { timeout: 35_000 };
 
@@ -129,7 +131,7 @@ export function invoiceCreditValue(invoice: Stripe.Invoice): bigint | null {
   return value <= BigInt("9223372036854775807") ? value : null;
 }
 
-export async function grantPaidTopUpInvoice(invoice: Stripe.Invoice, db: Database = database) {
+export async function grantPaidTopUpInvoice(invoice: Stripe.Invoice, db: Database = database): Promise<TopUpGrant | undefined> {
   const source = invoiceTopUpSource(invoice);
   if (invoice.status !== "paid" || !isBillingCurrency(invoice.currency) || !source) return;
   const organizationId = invoice.metadata?.organizationId;
@@ -144,13 +146,16 @@ export async function grantPaidTopUpInvoice(invoice: Stripe.Invoice, db: Databas
   }, db);
   // The payment response and invoice.paid can race. Only the writer of the grant announces the crossing.
   const { periodLimitMicros, priorSpendMicros } = invoice.metadata ?? {};
-  if (!inserted || source !== "auto_top_up" || !/^\d{1,19}$/.test(priorSpendMicros ?? "") || !/^[1-9]\d{0,18}$/.test(periodLimitMicros ?? "")) return;
+  if (!inserted) return;
+  const grant: TopUpGrant = { organizationId, credited: value };
+  if (source !== "auto_top_up" || !/^\d{1,19}$/.test(priorSpendMicros ?? "") || !/^[1-9]\d{0,18}$/.test(periodLimitMicros ?? "")) return grant;
   const limit = BigInt(periodLimitMicros);
   const before = BigInt(priorSpendMicros);
   const price = BigInt(invoice.subtotal) * MICROS_PER_CENT;
   const after = before + price;
-  if (after + price > limit) return { organizationId, limitLevel: 100 as const };
-  if (before * BigInt(5) < limit * BigInt(4) && after * BigInt(5) >= limit * BigInt(4)) return { organizationId, limitLevel: 80 as const };
+  if (after + price > limit) return { ...grant, limitLevel: 100 };
+  if (before * BigInt(5) < limit * BigInt(4) && after * BigInt(5) >= limit * BigInt(4)) return { ...grant, limitLevel: 80 };
+  return grant;
 }
 
 export async function activeStripeSubscription(
@@ -243,8 +248,8 @@ export async function chargeTopUp(
     }
   }
   if (invoice.status === "paid") {
-    const notice = await grantPaidTopUpInvoice(invoice, db);
-    return notice ? { status: "paid", limitLevel: notice.limitLevel } : { status: "paid" };
+    const grant = await grantPaidTopUpInvoice(invoice, db);
+    return grant ? { status: "paid", limitLevel: grant.limitLevel, credited: grant.credited } : { status: "paid" };
   }
   if (invoice.hosted_invoice_url) return { status: "requires_action", url: invoice.hosted_invoice_url };
   throw new Error("Stripe did not provide a hosted top-up invoice");

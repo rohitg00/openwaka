@@ -313,6 +313,8 @@ describe("organization members through Better Auth", () => {
     const otherTeam = await createOrg(admin.headers);
     const identifier = `openwaka-invite-email:${organizationId}`;
     identifiers.push(identifier, `openwaka-invite-email:${otherTeam}`);
+    // Sign-up sends a welcome email; count only invitation deliveries from here on.
+    deliveries.mock.resetCalls();
 
     function invite(email: string, resend = false, team = organizationId) {
       const headers = new Headers(admin.headers);
@@ -596,6 +598,9 @@ describe("batch member invitations", () => {
     const organizationId = await createOrg(admin.headers);
     identifiers.push(`openwaka-invite-email:${organizationId}`);
     await auth.api.addMember({ body: { organizationId, userId: member.userId, role: "member" } });
+    // Sign-up sends welcome emails; count only invitation deliveries from here on.
+    deliveries.mock.resetCalls();
+    sentBodies.length = 0;
 
     const postBatch = (body: unknown, headers: Headers = admin.headers) => {
       const reqHeaders = new Headers(headers);

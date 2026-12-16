@@ -2,6 +2,7 @@ import { db, requireRow, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { captureConversion } from "../analytics/server";
+import { notifyTeamAdmins } from "../notification-emails";
 import { getAuth } from "../auth/auth";
 import { authBaseURL } from "../auth/origin";
 import { INVITE_BATCH_MAX, normalizeInviteEmail } from "../invite-emails";
@@ -140,6 +141,10 @@ export async function joinWithInviteLink(token: string, userId: string): Promise
     return { ok: false, status: 400, error: "join_failed", ...(code ? { code } : {}) };
   }
   captureConversion("waka_invite_accepted", userId, undefined, { org_id: info.organization.id, method: "link" });
+  const joined = await db.query.user.findFirst({ where: { id: userId }, columns: { name: true, email: true } }).then((row) => row ?? null);
+  if (joined) {
+    await notifyTeamAdmins(info.organization.id, (team) => ({ kind: "joined_by_link", team, member: joined.name.trim() || joined.email }));
+  }
   return { ok: true, organizationId: info.organization.id, joined: true };
 }
 

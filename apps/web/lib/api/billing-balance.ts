@@ -1,12 +1,13 @@
 import type Stripe from "stripe";
 import type { CreditUsageAlert } from "@waka/db/credits";
 
-import { emailBillingAdmins } from "../billing/billing-email";
+import { emailBillingAdmins, notifyCreditsAdded } from "../billing/billing-email";
 import { findCurrentSubscription, getAutoTopUpPacks, getStripeConnection, isBillingCurrency, stripeRequest } from "../billing/stripe";
 import { configuredAutoTopUp, tryAutoTopUp } from "../billing/top-ups";
 
 export async function autoTopUpAndNotify(stripe: Stripe, organizationId: string, trigger: "settings" | "spend" = "spend") {
   const result = await tryAutoTopUp(stripe, organizationId, trigger);
+  if (result?.status === "paid" && result.credited) await notifyCreditsAdded(organizationId, result.credited, "top_up");
   if (result?.status === "requires_action") await emailBillingAdmins(organizationId, { invoiceUrl: result.url, kind: result.reminder ? "reminder" : "automatic" });
   else if (result?.limitLevel) await emailBillingAdmins(organizationId, { limitLevel: result.limitLevel });
 }

@@ -140,6 +140,12 @@ Teams billed in BRL can subscribe with Pix Automático or a card. Pix subscripti
 
 When email is configured ([auth-and-teams.md](auth-and-teams.md#what-changes-when-resend-is-configured)), billing mail goes to up to five of the team's earliest verified admins, in their saved language: a failed renewal, an automatic top-up or Pix reminder invoice, a card-budget notice, or a member's credit request. Spending also emails the highest newly crossed usage level (70%, 90% or 100%). Usage compares the total remaining balance with the current period’s plan credits, or starter credits without a current plan grant. Teams with a configured, available auto top-up pack receive only the 100% usage alert. Without email, none are sent, and the credit request returns 503 `email_unavailable`.
 
+The same admins also get:
+
+- **Payment received** when credits arrive: a paid plan grant (including a promoted grace grant and a paid Pix upgrade) or a paid top-up. Only the handler that writes the grant sends it, so a payment response racing `invoice.paid`, or a repeated delivery, sends one email.
+- **Unpaid renewal reminder** about a day before the 7-day grace period ends. The daily [`billing-reminders`](../apps/web/agent/schedules/billing-reminders.ts) schedule (09:00 UTC) picks grace grants that expire 24 to 48 hours later, so each team is reminded once.
+- **Subscription ended** when a subscription ends without a replacement.
+
 ## Environment variables
 
 Names only; values and defaults are in [deploy/env.md](deploy/env.md).

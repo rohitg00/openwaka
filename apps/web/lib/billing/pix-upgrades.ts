@@ -95,9 +95,10 @@ export async function startPixUpgrade(stripe: Stripe, organizationId: string, su
 export async function applyPaidPixUpgrade(stripe: Stripe, invoice: Stripe.Invoice) {
   const organizationId = invoice.metadata?.organizationId;
   if (!organizationId) return;
-  await transaction(async (db) => {
+  // Returns the credits granted when this call recorded the upgrade, so only one delivery announces it.
+  return transaction(async (db) => {
     await lockTeamBilling(db, organizationId);
-    await applyLockedPixUpgrade(stripe, invoice, db);
+    return applyLockedPixUpgrade(stripe, invoice, db);
   }, teamBillingTransaction);
 }
 
@@ -154,7 +155,8 @@ async function applyLockedPixUpgrade(stripe: Stripe, invoice: Stripe.Invoice, db
       metadata: { waka_pix_upgrade_invoice: invoice.id },
     }, stripeRequest);
   }
-  await grantStripeCredits(organizationId, invoice.id, value, {
+  const inserted = await grantStripeCredits(organizationId, invoice.id, value, {
     source: "subscription", expiresAt: addCalendarMonth(item.current_period_end), createdAt: new Date(item.current_period_start * 1_000),
   }, db);
+  return inserted ? value : undefined;
 }

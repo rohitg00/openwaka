@@ -27,6 +27,7 @@ import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from "
 import { clearMemberSlackReviews, clearOrgSlackReviews } from "../../agent/lib/slack-external-review";
 import { clearSlackThreadCache } from "../../agent/lib/slack-thread-cache";
 import { getAuth } from "../auth/auth";
+import { sendNotice } from "../notification-emails";
 import { sendDeletionCodeEmail } from "../auth/deletion-code-email";
 import { isPlaceholderEmail, isSlackPlaceholderEmail, isWhatsappPlaceholderEmail } from "../auth/placeholder-email";
 import { resolveRequestUserId } from "../auth/session-user";
@@ -890,7 +891,13 @@ export async function deleteOrganizationForAdmin(input: {
 
     const closed = await closeBillingForDeletion(input.orgId);
     if (!closed.ok) return closed;
+    const members = await db.query.member
+      .findMany({ where: { organizationId: input.orgId }, columns: { userId: true }, with: { user: { columns: { email: true, locale: true } } } });
     await executeOrganizationDeletion(input.orgId);
+    const team = membership.organization.name;
+    for (const member of members) {
+      await sendNotice(member.user, { kind: "team_deleted", team, byYou: member.userId === input.session.userId });
+    }
     return { ok: true, deletedOrgId: membership.organization.id, deletedOrgName: membership.organization.name };
   });
 
@@ -914,7 +921,7 @@ export async function deleteAccountForUser(input: {
   }
   const locked = await withDeletionLock(`waka:delete-user:${input.session.userId}`, async (): Promise<DeletionResult<{ deletedUserId: string; deletedOrgIds: string[] }>> => {
     const user = await db.query.user
-      .findFirst({ where: { id: input.session.userId }, columns: { id: true, email: true } })
+      .findFirst({ where: { id: input.session.userId }, columns: { id: true, email: true, locale: true } })
       .then((row) => row ?? null);
     if (!user) return { ok: false, status: 404, error: "not_found" };
 
@@ -1099,6 +1106,7 @@ export async function deleteAccountForUser(input: {
         }
       }
 
+      await sendNotice(user, { kind: "account_deleted" });
       return { ok: true, deletedUserId: user.id, deletedOrgIds };
     });
 

@@ -17,7 +17,7 @@ import { readInvoiceHistory, unpaidRenewal } from "../billing/invoice-report";
 import { oneTimeTopUpsEnabled } from "../billing/settings";
 import { findCurrentSubscription, getAutoTopUpPacks, getStripeConnection, getStripePacks, getStripePlans, isBillingCurrency, requestCurrency, stripeRequest, subscriptionPaymentDetails, type BillingCurrency } from "../billing/stripe";
 import { activeStripeSubscription, ActiveSubscriptionRequired, CardConsentRequired, CardRequired, chargeTopUp, findRequestedTopUp, grantPaidTopUpInvoice, lockTeamBilling, teamBillingTransaction, InvalidAutoTopUpPack, TopUpLimitBelowPack, TopUpThresholdAtLeastPack, readAutoTopUpSettings, readPeriodTopUpPaid, saveAutoTopUpSettings, type AutoTopUpSettings } from "../billing/top-ups";
-import { emailCreditRequest } from "../billing/billing-email";
+import { emailCreditRequest, notifyCreditsAdded } from "../billing/billing-email";
 import { autoTopUpAndNotify } from "./billing-balance";
 import { json, requireOrgAdmin, requireOrgMember } from "./org-context";
 import type Stripe from "stripe";
@@ -295,8 +295,10 @@ export async function postOrgTopUp(request: Request, orgId: string): Promise<Res
   if (priceId !== undefined && (typeof priceId !== "string" || !priceId.length || priceId.length > 255)) {
     return json({ error: "invalid_price_id" }, 400);
   }
+  let credited: bigint | undefined;
   try {
-    return await transaction(async (db) => {
+    const response = await transaction(async (db) => {
+      credited = undefined;
       await lockTeamBilling(db, organizationId);
       const org = await db.query.organization.findFirst({ where: { id: organizationId }, columns: { stripeCustomerId: true } });
       if (!org?.stripeCustomerId) throw new ActiveSubscriptionRequired();
@@ -306,7 +308,7 @@ export async function postOrgTopUp(request: Request, orgId: string): Promise<Res
           return json({ error: "idempotency_conflict" }, 409);
         }
         if (prior.status === "paid") {
-          await grantPaidTopUpInvoice(prior, db);
+          credited = (await grantPaidTopUpInvoice(prior, db))?.credited;
           return json({ status: "paid" });
         }
         if (prior.status === "open" && prior.hosted_invoice_url) return json({ status: "requires_action", url: prior.hosted_invoice_url });
@@ -318,11 +320,16 @@ export async function postOrgTopUp(request: Request, orgId: string): Promise<Res
       const pack = (await getStripePacks(live.currency, Boolean(priceId))).find(({ amountMicros }) => amountMicros === body?.amountMicros);
       if ((priceId || prior) && pack?.priceId !== (priceId ?? prior.metadata?.waka_price_id)) return json({ error: "price_changed" }, 409);
       if (!pack) return json({ error: "invalid_top_up_amount" }, 400);
-      return json(await chargeTopUp(stripe, {
+      const result = await chargeTopUp(stripe, {
         organizationId, subscriptionId: sub.stripeSubscriptionId, customerId: org.stripeCustomerId,
         pack, source: "top_up", requestId: idempotencyKey, draft: prior,
-      }, db, live));
+      }, db, live);
+      if (result.status !== "paid") return json(result);
+      credited = result.credited;
+      return json({ status: result.status, limitLevel: result.limitLevel });
     }, teamBillingTransaction);
+    if (credited) await notifyCreditsAdded(organizationId, credited, "top_up");
+    return response;
   } catch (error) {
     if (error instanceof ActiveSubscriptionRequired) return json({ error: "active_subscription_required" }, 409);
     console.error("[billing] Top-up could not be completed", organizationId);

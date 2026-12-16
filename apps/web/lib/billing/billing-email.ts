@@ -1,11 +1,10 @@
-import { db } from "@waka/db";
 import { readCreditUsd, type CreditUsageAlert } from "@waka/db/credits";
 
 import { appBaseURL } from "../auth/origin";
-import { isPlaceholderEmail } from "../auth/placeholder-email";
 import { formatCredits } from "../credits";
 import { emailSenderFromEnv } from "../email";
 import { renderEmailHtml } from "../email-layout";
+import { notifyTeamAdmins, teamAdminRecipients } from "../notification-emails";
 import { emailLocale, type Locale } from "../locale";
 
 const messages = {
@@ -91,41 +90,19 @@ const messages = {
   },
 } as const;
 
-const MAX_BILLING_EMAIL_ADMINS = 5;
-
 /** Billing emails use their subject as the heading, one line of detail and a button. */
 function billingHtml(locale: Locale, subject: string, line: string, action: { label: string; url: string }, reason: string) {
   return renderEmailHtml({ locale, subject, preheader: line, title: [subject], paragraphs: [line], action, reason });
 }
 
-async function billingAdminRecipients(organizationId: string) {
-  const org = await db.query.organization
-    .findFirst({
-      where: { id: organizationId },
-      columns: { name: true },
-      with: {
-        members: {
-          where: { role: "admin", user: { emailVerified: true } },
-          orderBy: { createdAt: "asc", id: "asc" },
-          columns: {},
-          with: { user: { columns: { name: true, email: true, locale: true } } },
-        },
-      },
-    })
-    .then((row) => row ?? null);
-  if (!org) return null;
-  const recipients = org.members
-    .filter(({ user }) => !isPlaceholderEmail(user.email))
-    .slice(0, MAX_BILLING_EMAIL_ADMINS);
-  return { name: org.name, recipients };
-}
+const billingAdminRecipients = teamAdminRecipients;
 
 export async function emailBillingAdmins(organizationId: string, notice: CreditUsageAlert | { limitLevel: 80 | 100 } | { invoiceUrl: string; kind?: "automatic" | "reminder" | "renewal" }) {
   const send = await emailSenderFromEnv();
   if (!send) return;
   const org = await billingAdminRecipients(organizationId);
   if (!org) return;
-  await Promise.all(org.recipients.map(async ({ user }) => {
+  await Promise.all(org.recipients.map(async (user) => {
     const locale = emailLocale(user.locale);
     const copy = messages[locale];
     const { subject, line, url, label } = "invoiceUrl" in notice ? {
@@ -160,7 +137,7 @@ export async function emailCreditRequest(organizationId: string, requester: stri
   const org = await billingAdminRecipients(organizationId);
   if (!org) return { recipients: 0, admins: [] };
   const url = new URL("/billing", appBaseURL()).href;
-  const sent = await Promise.all(org.recipients.map(async ({ user }) => {
+  const sent = await Promise.all(org.recipients.map(async (user) => {
     const locale = emailLocale(user.locale);
     const copy = messages[locale];
     const line = copy.askBody(requester, org.name);
@@ -177,4 +154,11 @@ export async function emailCreditRequest(organizationId: string, requester: stri
     }
   }));
   return { recipients: org.recipients.length, admins: sent.filter((name): name is string => name !== null) };
+}
+
+/** Tell admins that a paid plan or top-up invoice added credits. */
+export async function notifyCreditsAdded(organizationId: string, micros: bigint, source: "plan" | "top_up") {
+  await notifyTeamAdmins(organizationId, (team, locale) => ({
+    kind: "credits_added", team, source, credits: formatCredits(micros, locale, readCreditUsd()),
+  }));
 }

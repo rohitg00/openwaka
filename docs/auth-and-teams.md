@@ -29,7 +29,14 @@ Mail is sent from `Waka <noreply@{domain}>`. Every email has a plain-text part a
 - The code email is sent in the language of the requesting page (`waka_locale` cookie, then `Accept-Language`, then the account's saved language, then English). Failures are only logged; the user presses resend.
 - Invitations are emailed to the invitee with a `/invite/{id}` link, in the inviter's saved language. The Invites tab gains a Resend button. The copy-link option remains.
 - Accepting an invitation requires the account's email to be verified (`requireEmailVerificationOnInvitation`). In password mode only the matching email is required.
-- Billing emails to admins (failed renewals, top-up invoices, "ask an admin for credits") go out, to admins whose email is verified. See [billing.md](billing.md).
+- Billing emails to admins (failed renewals, top-up invoices, "ask an admin for credits", payments received) go out, to admins whose email is verified. See [billing.md](billing.md#emails).
+- Account and team notices go out from [`notification-emails.ts`](../apps/web/lib/notification-emails.ts), each in the recipient's saved language (the requesting page's language for a new account), skipping placeholder addresses. Sending is best effort: a failure is logged and never blocks the action. The notices are:
+  - a welcome email when an account is created;
+  - to the previous address when the account's email changes;
+  - to the account's address after the account is deleted, and to every member (with a different line for the deleter) after a team is deleted;
+  - to a member removed by someone else, and to a member whose role changes between admin and member;
+  - to the inviter when an invitation is accepted, and to the team's admins (up to five earliest verified) when someone joins by invite link;
+  - to the owner of a private connected account, or the team's admins for a team account, when the account expires ([integrations.md](integrations.md)).
 - The per-IP password throttle in Better Auth turns off (there are no password routes to protect).
 - If a key is set but no domain is usable, admins see a notice on the Members page and email-code sign-in requires a working sender.
 

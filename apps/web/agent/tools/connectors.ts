@@ -22,6 +22,7 @@ import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, singlePrompt } from "../lib/connector-approval-copy";
 import { batchFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
 import { captureConversion } from "../../lib/analytics/server";
+import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorNeedsApproval, outgoingConnectorAction } from "../lib/connector-approval";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
@@ -337,7 +338,10 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       try {
         if (error instanceof OomolConnectorError) {
           if (["credential_expired", "connected_account_not_found"].includes(error.errorCode)) {
-            await markConnectionExpired({ id: account.id, connectedAccountId }).catch(() => false);
+            // Only the call that moves the account to expired emails about it.
+            if (await markConnectionExpired({ id: account.id, connectedAccountId }).catch(() => false)) {
+              await notifyConnectorExpired(account.id);
+            }
             throw new Error("This account's sign-in expired. Retry once to send the user a link to reconnect it.");
           }
           if (operationType !== "read" && ["timeout", "network", "proxy_upstream_timeout", "response_too_large", "invalid_response"].includes(error.errorCode)) {

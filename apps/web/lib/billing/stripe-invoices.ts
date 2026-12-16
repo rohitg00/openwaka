@@ -6,7 +6,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { roundRatio } from "@waka/db/credits";
 import type Stripe from "stripe";
 
-import { emailBillingAdmins } from "./billing-email";
+import { emailBillingAdmins, notifyCreditsAdded } from "./billing-email";
+import { notifyTeamAdmins } from "../notification-emails";
 import { voidPixUpgrades } from "./pix-upgrades";
 import { isBillingCurrency, planValueMicros, priceAmount, stripeId, stripeRequest } from "./stripe";
 import { invoiceTopUpSource, lockTeamBilling, teamBillingTransaction, tryVoidInvoice, updateAutoTopUp } from "./top-ups";
@@ -120,6 +121,7 @@ export async function handleSubscriptionInvoice(
   }
   const deadline = new Date((eventCreated + GRACE_SECONDS) * 1_000);
 
+  let credited = BigInt(0);
   const notify = await transaction(async (db) => {
     await lockTeamBilling(db, organization.id);
     const subscription = await db.query.subscription
@@ -142,12 +144,12 @@ export async function handleSubscriptionInvoice(
       if (!paid) {
         const latest = await stripe.invoices.retrieve(invoice.id, {}, stripeRequest);
         if (latest.status === "paid") {
-          await grantStripeCredits(organization.id, invoice.id, value.amountMicros, {
+          if (await grantStripeCredits(organization.id, invoice.id, value.amountMicros, {
             source: "subscription",
             expiresAt: normalExpiry,
             createdAt: new Date(value.periodStart * 1_000),
             unpaidGrace: false,
-          }, db);
+          }, db)) credited = value.amountMicros;
           return false;
         }
         if (latest.status !== "open" || !allowUnpaidGrace) return false;
@@ -171,12 +173,12 @@ export async function handleSubscriptionInvoice(
         }, db);
         return failed && deadline < normalExpiry;
       }
-      await grantStripeCredits(organization.id, invoice.id, value.amountMicros, {
+      if (await grantStripeCredits(organization.id, invoice.id, value.amountMicros, {
         source: "subscription",
         expiresAt: normalExpiry,
         createdAt: new Date(value.periodStart * 1_000),
         unpaidGrace: false,
-      }, db);
+      }, db)) credited = value.amountMicros;
       return false;
     }
     if (grant.organizationId !== organization.id || grant.source !== "subscription") return false;
@@ -195,7 +197,7 @@ export async function handleSubscriptionInvoice(
           })
           .where(and(eq(tables.creditGrant.id, grant.id), eq(tables.creditGrant.unpaidGrace, true)))
           .returning()
-          .then(([row]) => row);
+          .then(([row]) => { if (row) credited = fullAmount; return row; });
         return false;
       }
       if (grant.remainingMicros === BigInt(0)) return false;
@@ -232,6 +234,7 @@ export async function handleSubscriptionInvoice(
     }
     return false;
   }, teamBillingTransaction);
+  if (credited > BigInt(0)) await notifyCreditsAdded(organization.id, credited, "plan");
   if (finalized && live && invoice.currency === "brl") {
     const start = value?.periodStart ?? live.items.data[0]?.current_period_start;
     if (start != null) {
@@ -261,7 +264,7 @@ export async function endSubscription(stripe: Stripe, subscription: Stripe.Subsc
   if (!org) return;
   const purchasesToVoid: string[] = [];
   const endedAt = new Date((subscription.ended_at ?? eventCreated) * 1_000);
-  await transaction(async (db) => {
+  const ended = await transaction(async (db) => {
     await lockTeamBilling(db, org.id);
     // A late deletion for a previous subscription should leave a replacement in place.
     let replacement = await db.query.subscription
@@ -289,7 +292,7 @@ export async function endSubscription(stripe: Stripe, subscription: Stripe.Subsc
         if (invoiceTopUpSource(invoice)) purchasesToVoid.push(invoice.id);
       }
     }
-    if (replacement && !replacement.periodStart) return;
+    if (replacement && !replacement.periodStart) return false;
     await db
       .update(tables.creditGrant)
       .set({ expiresAt: endedAt })
@@ -301,6 +304,7 @@ export async function endSubscription(stripe: Stripe, subscription: Stripe.Subsc
           ...(replacement?.periodStart ? { createdAt: { lt: replacement.periodStart } } : {}),
         }),
       );
+    return !replacement;
   }, teamBillingTransaction);
 
   // Keep the open-invoice pagination cursor valid until the listing is complete.
@@ -313,6 +317,7 @@ export async function endSubscription(stripe: Stripe, subscription: Stripe.Subsc
     console.warn("[billing] Could not list open invoices after subscription end", subscription.id);
   }
   for (const invoiceId of openInvoiceIds) await tryVoidInvoice(stripe, invoiceId);
+  if (ended) await notifyTeamAdmins(org.id, (team) => ({ kind: "subscription_ended", team }));
 
   if (subscription.currency === "brl") {
     await voidPixUpgrades(stripe, stripeCustomerId, (invoice) => invoice.metadata?.subscriptionId === subscription.id)
