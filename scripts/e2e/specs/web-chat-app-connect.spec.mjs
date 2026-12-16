@@ -167,12 +167,15 @@ test("web: Waka knows admin role and teamAdmins, connects WhatsApp and Telegram 
     const memberReplies = memberPage.locator(".is-assistant");
     await memberReplies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
     const memberInput = memberPage.getByRole("textbox", { name: "Message Waka" });
+    // A reply's text shows before its stream ends, and Enter does nothing until then.
+    await memberPage.getByRole("button", { name: "Send", exact: true }).waitFor();
     await memberInput.fill("Am I an admin? (member check)");
     await memberInput.press("Enter");
     await memberReplies.filter({ hasText: admin.email }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(observedMemberChatAppTools[0], ["whatsapp", "telegram"]);
 
     // 1b. Member connects WhatsApp from Web chat -> card button -> /channels?connect=whatsapp dialog -> webhook -> chat resumes!
+    await memberPage.getByRole("button", { name: "Send", exact: true }).waitFor();
     await memberInput.fill("Connect my WhatsApp");
     await memberInput.press("Enter");
     const waCard = memberPage.locator('[data-slot="chat-sign-in-card"]').first();
@@ -246,6 +249,7 @@ test("web: Waka knows admin role and teamAdmins, connects WhatsApp and Telegram 
     await waPopup.close();
 
     // 2. Member connects Telegram from Web chat -> card button -> /connect/<token> -> /start <code> -> chat resumes!
+    await memberPage.getByRole("button", { name: "Send", exact: true }).waitFor();
     await memberInput.fill("Connect my Telegram");
     await memberInput.press("Enter");
     const tgCard = memberPage.locator('[data-slot="chat-sign-in-card"][data-state="open"]').first();
@@ -311,11 +315,13 @@ test("web: Waka knows admin role and teamAdmins, connects WhatsApp and Telegram 
     const adminReplies = adminPage.locator(".is-assistant");
     await adminReplies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
     const adminInput = adminPage.getByRole("textbox", { name: "Message Waka" });
+    await adminPage.getByRole("button", { name: "Send", exact: true }).waitFor();
     await adminInput.fill("Am I an admin? (admin check)");
     await adminInput.press("Enter");
     await adminReplies.filter({ hasText: "You are a team Admin." }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(observedAdminChatAppTools[0], ["whatsapp", "telegram", "slack"]);
 
+    await adminPage.getByRole("button", { name: "Send", exact: true }).waitFor();
     await adminInput.fill("Connect Slack for our team");
     await adminInput.press("Enter");
     const slackCard = adminPage.locator('[data-slot="chat-sign-in-card"]').first();
